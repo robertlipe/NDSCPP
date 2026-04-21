@@ -14,7 +14,7 @@ private:
 
 public:
     ColorWaveEffect(const string& name, double speed = 0.5, double waveFrequency = 10.0)
-        : LEDEffectBase(name), _hue(0.0), _speed(speed), _waveFrequency(waveFrequency)
+        : LEDEffectBase(name, "ColorWaveEffect"), _hue(0.0), _speed(speed), _waveFrequency(waveFrequency)
     {
     }
 

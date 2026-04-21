@@ -114,7 +114,7 @@ private:
 public:
 
     MP4PlaybackEffect(const string& name, const string& filePath)
-        : LEDEffectBase(name), _filePath(filePath) {}
+        : LEDEffectBase(name, "MP4PlaybackEffect"), _filePath(filePath) {}
 
     ~MP4PlaybackEffect()
     {

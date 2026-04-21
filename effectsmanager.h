@@ -282,9 +282,11 @@ private:
 using EffectSerializer = function<void(nlohmann::json &, const ILEDEffect &)>;
 using EffectDeserializer = function<shared_ptr<ILEDEffect>(const nlohmann::json &)>;
 
-// Factory function to create a pair of effect (de)serialization functions for a given type
+// Factory function to create a pair of effect (de)serialization functions for a given type.
+// The name MUST match the string returned by the effect's Type() method and the "type" field
+// in config.led -- do not rely on typeid().name() which is compiler-mangled and not portable.
 template <typename T>
-pair<string, pair<EffectSerializer, EffectDeserializer>> jsonPair()
+pair<string, pair<EffectSerializer, EffectDeserializer>> jsonPair(const string &name)
 {
     EffectSerializer serializer = [](nlohmann::json &j, const ILEDEffect &effect)
     {
@@ -296,36 +298,31 @@ pair<string, pair<EffectSerializer, EffectDeserializer>> jsonPair()
         return j.get<shared_ptr<T>>();
     };
 
-    return make_pair(typeid(T).name(), make_pair(serializer, deserializer));
+    return make_pair(name, make_pair(serializer, deserializer));
 }
 
-// Map with effect (de)serialization functions
-
+// Map with effect (de)serialization functions.
+// Keys are the human-readable type strings used in config.led and returned by Type().
 static const map<string, pair<EffectSerializer, EffectDeserializer>> to_from_json_map =
 {
-        jsonPair<BouncingBallEffect>(),
-        jsonPair<ColorWaveEffect>(),
-        jsonPair<FireworksEffect>(),
-        jsonPair<SolidColorFill>(),
-        jsonPair<PaletteEffect>(),
-        jsonPair<StarfieldEffect>(),
-        jsonPair<MP4PlaybackEffect>(),
-        make_pair("AuroraEffect", jsonPair<AuroraEffect>().second)
+    jsonPair<BouncingBallEffect>("BouncingBallEffect"),
+    jsonPair<ColorWaveEffect>("ColorWaveEffect"),
+    jsonPair<FireworksEffect>("FireworksEffect"),
+    jsonPair<SolidColorFill>("SolidColorFill"),
+    jsonPair<PaletteEffect>("PaletteEffect"),
+    jsonPair<StarfieldEffect>("StarfieldEffect"),
+    jsonPair<MP4PlaybackEffect>("MP4PlaybackEffect"),
+    jsonPair<AuroraEffect>("AuroraEffect"),
 };
 
-// Dynamically serialize an effect to JSON based on its actual type
-
+// Dynamically serialize an effect to JSON based on its actual type.
+// Looks up by the human-readable type string; throws if not registered.
 inline void to_json(nlohmann::json &j, const ILEDEffect &effect)
 {
-    string type = effect.Type();
+    const string &type = effect.Type();
     auto it = to_from_json_map.find(type);
     if (it == to_from_json_map.end())
-    {
-        type = typeid(effect).name();
-        it = to_from_json_map.find(type);
-    }
-    if (it == to_from_json_map.end())
-        throw runtime_error("Unknown effect type: " + type);
+        throw runtime_error("Effect type not registered in to_from_json_map: '" + type + "' -- add it to the map in effectsmanager.h");
 
     it->second.first(j, effect);
     j["type"] = type;

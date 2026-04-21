@@ -45,7 +45,7 @@ public:
                   double   brightness = 1.0,
                   bool     mirrored = false,
                   bool     bBlend   = true)
-        : LEDEffectBase(name),
+        : LEDEffectBase(name, "PaletteEffect"),
           _Palette(colors, bBlend),
           _iColor(0),
           _LEDColorPerSecond(ledColorPerSecond),

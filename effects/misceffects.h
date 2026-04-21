@@ -17,7 +17,7 @@ private:
 
 public:
     SolidColorFill(const string& name, const CRGB& color)
-        : LEDEffectBase(name), _color(color)
+        : LEDEffectBase(name, "SolidColorFill"), _color(color)
     {
     }
 

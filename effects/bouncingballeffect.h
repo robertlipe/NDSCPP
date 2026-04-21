@@ -35,7 +35,7 @@ private:
 
 public:
     BouncingBallEffect(const string& name, size_t ballCount = 5, size_t ballSize = 1, bool mirrored = true, bool erase = true)
-        : LEDEffectBase(name), _ballCount(ballCount), _ballSize(ballSize), _mirrored(mirrored), _erase(erase)
+        : LEDEffectBase(name, "BouncingBallEffect"), _ballCount(ballCount), _ballSize(ballSize), _mirrored(mirrored), _erase(erase)
     {
     }
 

@@ -68,7 +68,7 @@ private:
     double _particleSize = 1.0;
 
 public:
-    FireworksEffect(const string &name) : LEDEffectBase(name), _rng(random_device{}())
+    FireworksEffect(const string &name) : LEDEffectBase(name, "FireworksEffect"), _rng(random_device{}())
     {
     }
 
@@ -80,7 +80,7 @@ public:
                     double particleHoldTime,
                     double particleFadeTime,
                     double particleSize)
-        : LEDEffectBase(name),
+        : LEDEffectBase(name, "FireworksEffect"),
           _maxSpeed(maxSpeed),
           _newParticleProbability(newParticleProbability),
           _particlePreignitionTime(particlePreignitionTime),
