@@ -21,12 +21,12 @@ class Canvas : public ICanvas
     EffectsManager          _effects;
     string                  _name;
     vector<shared_ptr<ILEDFeature>> _features;
-    mutable mutex           _featuresMutex;
+    mutable recursive_mutex _featuresMutex;
 
 public:
-    Canvas(string name, uint32_t width, uint32_t height, uint16_t fps = 30) : 
+    Canvas(string name, uint32_t width, uint32_t height, uint16_t fps = 30) :
         _id(NextId()),
-        _graphics(width, height), 
+        _graphics(width, height),
         _effects(fps),
         _name(name)
     {
@@ -42,13 +42,13 @@ public:
         return _name;
     }
 
-    uint32_t Id() const override 
-    { 
-        return _id; 
+    uint32_t Id() const override
+    {
+        return _id;
     }
 
-    uint32_t SetId(uint32_t id) override 
-    { 
+    uint32_t SetId(uint32_t id) override
+    {
         _id = id;
         return _id;
     }
@@ -58,11 +58,11 @@ public:
         lock_guard lock(_featuresMutex);
         return _graphics;
     }
-    
-    const ILEDGraphics& Graphics() const override 
-    { 
+
+    const ILEDGraphics& Graphics() const override
+    {
         lock_guard lock(_featuresMutex);
-        return _graphics; 
+        return _graphics;
     }
 
     IEffectsManager & Effects() override
@@ -98,7 +98,7 @@ public:
         feature->SetCanvas(this);
         uint32_t id = feature->Id();
         _features.push_back(feature);
-        return id;    
+        return id;
     }
 
     bool RemoveFeatureById(uint16_t featureId) override
@@ -122,7 +122,7 @@ public:
 
 // ICanvas --> JSON
 
-inline void to_json(nlohmann::json& j, const ICanvas& canvas) 
+inline void to_json(nlohmann::json& j, const ICanvas& canvas)
 {
     // Serialize the features
     vector<nlohmann::json> jsonFeatures;
@@ -140,27 +140,31 @@ inline void to_json(nlohmann::json& j, const ICanvas& canvas)
     };
 }
 
-inline void to_json(nlohmann::json& j, const shared_ptr<ICanvas>& canvasPtr) 
+inline void to_json(nlohmann::json& j, const shared_ptr<ICanvas>& canvasPtr)
 {
     j = canvasPtr ? nlohmann::json(*canvasPtr) : nullptr;
 }
 
 // ICanvas <-- JSON
 
-inline void from_json(const nlohmann::json& j, shared_ptr<ICanvas> & canvas) 
+inline void from_json(const nlohmann::json &j, shared_ptr<ICanvas> & canvas)
 {
     // Create canvas with required fields.
     canvas = make_shared<Canvas>(
         j.at("name").get<string>(),
         j.at("width").get<uint32_t>(),
-        j.at("height").get<uint32_t>()
+        j.value("height", uint32_t(1))
     );
+
+    // Optional id if provided manually
+    if (j.contains("id"))
+        canvas->SetId(j.at("id").get<uint32_t>());
 
     // Features()
     for (const auto& featureJson : j.value("features", nlohmann::json::array()))
         canvas->AddFeature(featureJson.get<shared_ptr<ILEDFeature>>());
 
-    // Validate and deserialize EffectsManager
-    if (j.contains("effectsManager")) 
+    // Optional EffectsManager
+    if (j.contains("effectsManager"))
         from_json(j.at("effectsManager"), canvas->Effects());
 }

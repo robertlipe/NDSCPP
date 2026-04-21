@@ -40,7 +40,7 @@ class Controller : public IController
     {
     }
 
-    Controller() : _port(7777) 
+    Controller() : _port(7777)
     {
     }
 
@@ -50,7 +50,7 @@ class Controller : public IController
         return _canvases;
     }
 
-    static unique_ptr<Controller> CreateFromFile(const string& filePath) 
+    static unique_ptr<Controller> CreateFromFile(const string& filePath)
     {
         // Open the file and parse the JSON
         ifstream file(filePath);
@@ -61,7 +61,9 @@ class Controller : public IController
         nlohmann::json jsonData;
         file >> jsonData;
 
-        return jsonData.get<unique_ptr<Controller>>();
+        unique_ptr<Controller> ptr;
+        from_json(jsonData, ptr);
+        return ptr;
     }
 
     void WriteToFile(const string& filePath) const override
@@ -388,9 +390,9 @@ class Controller : public IController
         lock_guard lock(_canvasMutex);
         logger->debug("Starting canvases...");
 
-        for (auto &canvas : _canvases) 
+        for (auto &canvas : _canvases)
         {
-            if (!respectWantsToRun || canvas->Effects().WantsToRun())    
+            if (!respectWantsToRun || canvas->Effects().WantsToRun())
                 canvas->Effects().Start(*canvas);
         }
     }
@@ -418,11 +420,11 @@ class Controller : public IController
             logger->error("Canvas with ID {} already exists.", ptrCanvas->Id());
             return -1;
         }
-        catch(const out_of_range &)               
+        catch(const out_of_range &)
         {
             auto newId = Canvas::NextId();
             ptrCanvas->SetId(newId);
-            _canvases.push_back(ptrCanvas);    
+            _canvases.push_back(ptrCanvas);
             return newId;
         }
     }
@@ -431,7 +433,7 @@ class Controller : public IController
     {
         logger->debug("Deleting canvas {}...", id);
 
-        try 
+        try
         {
             lock_guard lock(_canvasMutex);
 
@@ -439,7 +441,7 @@ class Controller : public IController
             canvas->Effects().Stop();
             for (auto &feature : canvas->Features())
                 feature->Socket()->Stop();
-            
+
             // Erase the canvas from _canvases
             _canvases.erase(
                 remove_if(_canvases.begin(), _canvases.end(), [id](const auto &canvas) { return canvas->Id() == id; }),
@@ -447,7 +449,7 @@ class Controller : public IController
 
             return true;
         }
-        catch(const out_of_range& e) 
+        catch(const out_of_range& e)
         {
             logger->error("Canvas with ID {} not found in DeleteCanvasById.", id);
             throw e;
@@ -459,7 +461,7 @@ class Controller : public IController
         logger->debug("Updating canvas {}...", ptrCanvas->Name());
 
         lock_guard lock(_canvasMutex);
-        try 
+        try
         {
             // Find index of canvas we want to update
             auto canvasId = ptrCanvas->Id();
@@ -471,7 +473,7 @@ class Controller : public IController
             }
             throw out_of_range("Canvas not found");
         }
-        catch(const out_of_range&) 
+        catch(const out_of_range&)
         {
             logger->error("Canvas with ID {} not found in UpdateCanvas.", ptrCanvas->Id());
             return false;
@@ -481,7 +483,7 @@ class Controller : public IController
     // GetCanvasById - Return a reference to the canvas in _canvases with the specified ID.
     //
     // Note that you should already be holding the mutex BEFORE you call this function!
-    
+
     shared_ptr<ICanvas> GetCanvasById(uint16_t id) const override
     {
         for (const auto &canvas : _canvases)
@@ -529,21 +531,21 @@ inline void to_json(nlohmann::json &j, const IController &controller)
 
 // JSON --> Controller
 
-inline void from_json(const nlohmann::json &j, unique_ptr<Controller> & ptrController) 
+inline void from_json(const nlohmann::json &j, unique_ptr<Controller> & ptrController)
 {
-    try 
+    try
     {
         // Extract port
-        uint16_t port = j.at("port").get<uint16_t>();
+        uint16_t port = j.value("port", uint16_t(7777));
 
         // Create controller
         ptrController = make_unique<Controller>(port);
 
-        // Extract canvases
-        for (const auto &canvasJson : j.at("canvases"))
+        // Extract canvases (optional)
+        for (const auto &canvasJson : j.value("canvases", nlohmann::json::array()))
             ptrController->AddCanvas(canvasJson.get<shared_ptr<ICanvas>>());
-    } 
-    catch (const exception &e) 
+    }
+    catch (const exception &e)
     {
         throw runtime_error("Error parsing JSON for Controller: " + string(e.what()));
     }
