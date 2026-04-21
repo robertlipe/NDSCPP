@@ -242,7 +242,9 @@ public:
                 // --- 4. Interpolate Bytes & Dispatch ---
                 for (const auto &feature : canvas.Features()) {
                     auto frame = feature->GetDataFrame(time_point_cast<system_clock::duration>(packetTimestamp));
-                    if (_masterBrightness < 1.0f && frame.size() > 24) {
+                    if (_masterBrightness <= 0.0f && frame.size() > 24) {
+                        memset(frame.data() + 24, 0, frame.size() - 24);
+                    } else if (_masterBrightness < 1.0f && frame.size() > 24) {
                         // NightDriver protocol has exactly 24-byte header!
                         for (size_t i = 24; i < frame.size(); i++) {
                             frame[i] = static_cast<uint8_t>(frame[i] * _masterBrightness);
@@ -364,13 +366,15 @@ inline void from_json(const nlohmann::json &j, IEffectsManager &manager)
 
     if (j.contains("effects")) {
         for (const auto& effJson : j["effects"]) {
-            shared_ptr<ILEDEffect> effect;
-            from_json(effJson, effect); // Resolves effect type
-            shared_ptr<ISchedule> schedule = nullptr;
-            if (effJson.contains("schedule")) {
-                from_json(effJson["schedule"], schedule);
+            if (effJson.value("enabled", true)) {
+                shared_ptr<ILEDEffect> effect;
+                from_json(effJson, effect); // Resolves effect type
+                shared_ptr<ISchedule> schedule = nullptr;
+                if (effJson.contains("schedule")) {
+                    from_json(effJson["schedule"], schedule);
+                }
+                manager.AddEffect(effect, schedule);
             }
-            manager.AddEffect(effect, schedule);
         }
     }
 
