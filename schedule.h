@@ -20,7 +20,7 @@ public:
     ~Schedule() = default;
 
     // Setters
-    void SetDaysOfWeek(uint8_t days) override { daysOfWeek = days; } 
+    void SetDaysOfWeek(uint8_t days) override { daysOfWeek = days; }
     void SetStartTime(const string& time) override { startTime = time; }
     void SetStopTime(const string& time) override { stopTime = time; }
     void SetStartDate(const string& date) override { startDate = date; }
@@ -36,21 +36,21 @@ public:
 
     // Methods to manipulate individual days.
     // If the daysOfWeek is not yet set, it initializes it to 0.
-    void AddDay(DayOfWeek day) override 
+    void AddDay(DayOfWeek day) override
     {
         if (!daysOfWeek)
             daysOfWeek = 0;
 
         daysOfWeek = *daysOfWeek | day;
     }
-    
-    void RemoveDay(DayOfWeek day) override 
+
+    void RemoveDay(DayOfWeek day) override
     {
         if (daysOfWeek)
             daysOfWeek = *daysOfWeek & ~day;
     }
 
-    bool HasDay(DayOfWeek day) const override 
+    bool HasDay(DayOfWeek day) const override
     {
         return daysOfWeek && ((*daysOfWeek & day) != 0);
     }
@@ -70,8 +70,10 @@ public:
         // Note: localTime->tm_wday: Sunday == 0, Monday == 1, etc.
         if (daysOfWeek) {
             uint8_t todayBit = 1 << localTime->tm_wday;
-            if (!(*daysOfWeek & todayBit))
+            if (!(*daysOfWeek & todayBit)) {
+                logger->debug("Schedule inactive: day bit {} not in mask {}", todayBit, *daysOfWeek);
                 return false;
+            }
         }
 
         // Format current date and time as strings in "YYYY-MM-DD" and "HH:MM:SS" formats.
@@ -82,18 +84,36 @@ public:
         string currentTime = timeStream.str();
 
         // Check start and stop dates if set.
-        if (startDate && currentDate < *startDate)
+        if (startDate && currentDate < *startDate) {
             return false;
+        }
 
-        if (stopDate && currentDate > *stopDate)
+        if (stopDate && currentDate > *stopDate) {
             return false;
+        }
 
         // Check start and stop times if set.
-        if (startTime && currentTime < *startTime)
-            return false;
-
-        if (stopTime && currentTime > *stopTime)
-            return false;
+        if (startTime && stopTime) {
+            if (*startTime <= *stopTime) {
+                // Normal range (e.g., 08:00:00 to 17:00:00)
+                if (currentTime < *startTime || currentTime > *stopTime) {
+                    return false;
+                }
+            } else {
+                // Overnight range (e.g., 22:00:00 to 06:00:00)
+                if (currentTime < *startTime && currentTime > *stopTime) {
+                    return false;
+                }
+            }
+        } else if (startTime) {
+            if (currentTime < *startTime) {
+                return false;
+            }
+        } else if (stopTime) {
+            if (currentTime > *stopTime) {
+                return false;
+            }
+        }
 
         return true;
     }
@@ -109,7 +129,7 @@ private:
 
 // Global to_json and from_json functions for Schedule.
 // Only properties that are set will be serialized.
-inline void to_json(nlohmann::json &j, const ISchedule &s) 
+inline void to_json(nlohmann::json &j, const ISchedule &s)
 {
     if (s.GetDaysOfWeek())
         j["daysOfWeek"] = *s.GetDaysOfWeek();
@@ -127,7 +147,7 @@ inline void to_json(nlohmann::json &j, const ISchedule &s)
         j["stopDate"] = *s.GetStopDate();
 }
 
-inline void from_json(const nlohmann::json &j, shared_ptr<ISchedule> &s) 
+inline void from_json(const nlohmann::json &j, shared_ptr<ISchedule> &s)
 {
     s = make_shared<Schedule>();
 
