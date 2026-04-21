@@ -598,3 +598,62 @@ TEST_F(APITest, CanvasFeatureEffectWithSchedule)
     );
     ASSERT_EQ(deleteCanvasResponse.status_code, 200);
 }
+
+#include "../schedule.h"
+#include "../solarmath.h"
+
+shared_ptr<spdlog::logger> logger = nullptr;
+
+class SolarTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        globalLocation = Location{36.1612, -86.7785}; // Nashville
+    }
+    void TearDown() override {
+        globalLocation = std::nullopt;
+    }
+};
+
+TEST_F(SolarTest, TestSolarMathUTC) {
+    // Nashville, TN correctly tested on exact UTC timestamps representing local April 21
+    double sr = SolarMath::CalculateSolarEventUTC(2026, 4, 21, 36.1612, -86.7785, true);
+    double ss = SolarMath::CalculateSolarEventUTC(2026, 4, 21, 36.1612, -86.7785, false);
+
+    ASSERT_NEAR(sr, 11.1066, 0.01);
+    ASSERT_NEAR(ss, 0.4315, 0.01);
+}
+
+TEST_F(SolarTest, TestScheduleSunriseSunset) {
+    // Setup specific test date/time
+    std::tm time_tmpl{};
+    time_tmpl.tm_year = 2026 - 1900;
+    time_tmpl.tm_mon = 4 - 1;
+    time_tmpl.tm_mday = 21;
+
+    time_tmpl.tm_hour = 12; // Noon
+    time_t raw_time = std::mktime(&time_tmpl);
+    auto testTime = std::chrono::system_clock::from_time_t(raw_time);
+
+    // Prime the global cache to known strings for deterministic testing
+    globalSolarEvents.dayOfYear = time_tmpl.tm_yday;
+    globalSolarEvents.sunrise = "06:00:00";
+    globalSolarEvents.sunset = "18:00:00";
+    
+    Schedule s;
+    s.SetStartTime("SUNRISE");
+    s.SetStopTime("SUNSET+30"); // Stop is 18:30:00
+
+    // At Noon (12:00:00), schedule should be Active
+    ASSERT_TRUE(s.IsActive(testTime));
+
+    // At 5 AM, too early
+    time_tmpl.tm_hour = 5;
+    raw_time = std::mktime(&time_tmpl);
+    ASSERT_FALSE(s.IsActive(std::chrono::system_clock::from_time_t(raw_time)));
+
+    // At 19:00 (7 PM), too late (past 18:30)
+    time_tmpl.tm_hour = 19;
+    raw_time = std::mktime(&time_tmpl);
+    ASSERT_FALSE(s.IsActive(std::chrono::system_clock::from_time_t(raw_time)));
+}
+

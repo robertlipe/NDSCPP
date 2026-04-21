@@ -5,7 +5,7 @@ INCLUDES = -I.
 LDFLAGS =
 
 # Libraries needed
-LIBS = -lpthread -lcurl -lcpr -lgtest_main -lgtest  
+LIBS = -lpthread -lcurl -lcpr -lgtest_main -lgtest -lfmt
 
 # Binary name
 TARGET = tests

@@ -88,7 +88,7 @@ public:
 
     // Determines if the schedule is currently active.
     // Optional fields (days, start/stop times, start/stop dates) are considered a match if not present.
-    virtual bool IsActive() const = 0;
+    virtual bool IsActive(chrono::system_clock::time_point currentTime = chrono::system_clock::now()) const = 0;
 };
 
 struct ClientResponse;

@@ -11,6 +11,20 @@ using namespace chrono;
 #include <spdlog/sinks/stdout_color_sinks.h> // For colored console output
 #include "utilities.h"
 #include "secrets.h"
+#include <optional>
+
+struct Location {
+    double latitude;
+    double longitude;
+};
+inline std::optional<Location> globalLocation = std::nullopt;
+
+struct SolarEventCache {
+    std::string sunrise;
+    std::string sunset;
+    int dayOfYear = -1;
+};
+inline SolarEventCache globalSolarEvents;
 
 extern shared_ptr<spdlog::logger> logger;
 

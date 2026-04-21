@@ -520,6 +520,12 @@ inline void to_json(nlohmann::json &j, const IController &controller)
     try
     {
         j["port"] = controller.GetPort();
+        if (globalLocation) {
+            j["location"] = {
+                {"latitude", globalLocation->latitude},
+                {"longitude", globalLocation->longitude}
+            };
+        }
         for (const auto &canvas : controller.Canvases())
             j["canvases"].push_back(*canvas);
     }
@@ -537,6 +543,15 @@ inline void from_json(const nlohmann::json &j, unique_ptr<Controller> & ptrContr
     {
         // Extract port
         uint16_t port = j.value("port", uint16_t(7777));
+
+        if (j.contains("location")) {
+            Location loc;
+            loc.latitude = j["location"].value("latitude", 0.0);
+            loc.longitude = j["location"].value("longitude", 0.0);
+            globalLocation = loc;
+        } else {
+            globalLocation = std::nullopt;
+        }
 
         // Create controller
         ptrController = make_unique<Controller>(port);

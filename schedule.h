@@ -11,6 +11,10 @@ using namespace std;
 
 #include "global.h"
 #include "interfaces.h"
+#include "solarmath.h"
+#include <mutex>
+#include <fmt/format.h>
+#include <fmt/chrono.h>
 
 class Schedule : public ISchedule
 {
@@ -59,11 +63,10 @@ public:
     // Optional fields are considered a match if not present.
     // For daysOfWeek, if not set, the schedule matches all days.
 
-    bool IsActive() const override
+    bool IsActive(system_clock::time_point testTime = system_clock::now()) const override
     {
         // Get current time in system local time
-        auto now = system_clock::now();
-        time_t now_c = chrono::system_clock::to_time_t(now);
+        time_t now_c = chrono::system_clock::to_time_t(testTime);
         tm *localTime = localtime(&now_c);
 
         // Check day-of-week: if daysOfWeek is set, today's bit must be on.
@@ -77,11 +80,8 @@ public:
         }
 
         // Format current date and time as strings in "YYYY-MM-DD" and "HH:MM:SS" formats.
-        ostringstream dateStream, timeStream;
-        dateStream << put_time(localTime, "%Y-%m-%d");
-        timeStream << put_time(localTime, "%H:%M:%S");
-        string currentDate = dateStream.str();
-        string currentTime = timeStream.str();
+        string currentDate = fmt::format("{:%Y-%m-%d}", *localTime);
+        string currentTime = fmt::format("{:%H:%M:%S}", *localTime);
 
         // Check start and stop dates if set.
         if (startDate && currentDate < *startDate) {
@@ -93,24 +93,27 @@ public:
         }
 
         // Check start and stop times if set.
-        if (startTime && stopTime) {
-            if (*startTime <= *stopTime) {
+        optional<string> resolvedStart = ResolveTimeToken(startTime, localTime);
+        optional<string> resolvedStop = ResolveTimeToken(stopTime, localTime);
+
+        if (resolvedStart && resolvedStop) {
+            if (*resolvedStart <= *resolvedStop) {
                 // Normal range (e.g., 08:00:00 to 17:00:00)
-                if (currentTime < *startTime || currentTime > *stopTime) {
+                if (currentTime < *resolvedStart || currentTime > *resolvedStop) {
                     return false;
                 }
             } else {
                 // Overnight range (e.g., 22:00:00 to 06:00:00)
-                if (currentTime < *startTime && currentTime > *stopTime) {
+                if (currentTime < *resolvedStart && currentTime > *resolvedStop) {
                     return false;
                 }
             }
-        } else if (startTime) {
-            if (currentTime < *startTime) {
+        } else if (resolvedStart) {
+            if (currentTime < *resolvedStart) {
                 return false;
             }
-        } else if (stopTime) {
-            if (currentTime > *stopTime) {
+        } else if (resolvedStop) {
+            if (currentTime > *resolvedStop) {
                 return false;
             }
         }
@@ -119,6 +122,63 @@ public:
     }
 
 private:
+    optional<string> ResolveTimeToken(const optional<string>& token, const tm* localTime) const {
+        if (!token) return nullopt;
+        string t = *token;
+        if (t.size() < 3 || t.substr(0, 3) != "SUN") return t; // Fast return for absolute HH:MM:SS
+
+        // Lazy evaluation of solar cache
+        if (globalLocation) {
+            static mutex solarMutex;
+            lock_guard<mutex> lock(solarMutex);
+            if (globalSolarEvents.dayOfYear != localTime->tm_yday) {
+                globalSolarEvents.dayOfYear = localTime->tm_yday;
+                globalSolarEvents.sunrise = SolarMath::GetLocalEventTimeStr(
+                    localTime->tm_year + 1900, localTime->tm_mon + 1, localTime->tm_mday, 
+                    globalLocation->latitude, globalLocation->longitude, true);
+                globalSolarEvents.sunset = SolarMath::GetLocalEventTimeStr(
+                    localTime->tm_year + 1900, localTime->tm_mon + 1, localTime->tm_mday, 
+                    globalLocation->latitude, globalLocation->longitude, false);
+                if (logger) {
+                    logger->debug("Updated solar cache for day {}: Sunrise {}, Sunset {}", 
+                        localTime->tm_yday, globalSolarEvents.sunrise, globalSolarEvents.sunset);
+                }
+            }
+        }
+
+        string baseTimeStr = "";
+        if (t.find("SUNRISE") == 0) {
+            baseTimeStr = globalSolarEvents.sunrise;
+            t = t.substr(7);
+        } else if (t.find("SUNSET") == 0) {
+            baseTimeStr = globalSolarEvents.sunset;
+            t = t.substr(6);
+        } else {
+            return *token;
+        }
+
+        if (baseTimeStr.empty()) return nullopt; // Sun never rises/sets, token becomes inactive
+        if (t.empty()) return baseTimeStr;
+
+        int offsetMinutes = 0;
+        try {
+            offsetMinutes = stoi(t); // Automatically handles "+30" and "-15"
+        } catch(...) {
+            return baseTimeStr;
+        }
+
+        if (offsetMinutes == 0) return baseTimeStr;
+
+        int h = stoi(baseTimeStr.substr(0, 2));
+        int m = stoi(baseTimeStr.substr(3, 2));
+        int s = stoi(baseTimeStr.substr(6, 2));
+
+        chrono::seconds totalSecs{h * 3600 + m * 60 + s + offsetMinutes * 60};
+        totalSecs = totalSecs % chrono::hours(24);
+        if (totalSecs < chrono::seconds(0)) totalSecs += chrono::hours(24);
+
+        return fmt::format("{:%H:%M:%S}", totalSecs);
+    }
     optional<uint8_t> daysOfWeek;  // Bitmask for days of week
     optional<string>  startTime;   // Format: "HH:MM:SS"
     optional<string>  stopTime;    // Format: "HH:MM:SS"
