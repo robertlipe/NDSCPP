@@ -39,7 +39,7 @@ class EffectsManager : public IEffectsManager
     chrono::hours _defaultOverrideTimeout{4};
 
     // Physics
-    float         _masterBrightness = 1.0f;
+    float         _masterBrightness = 0.0f;
     int           _targetEffectIndex = -1;
     enum TransitionState { IDLE, FADING_OUT, FADING_IN } _transitionState = IDLE;
 
@@ -63,7 +63,6 @@ public:
         lock_guard lock(_effectsMutex);
         if (!effect) throw invalid_argument("Cannot add a null effect.");
         _playlist.push_back({effect, schedule});
-        if (_currentEffectIndex == -1) _currentEffectIndex = 0;
     }
 
     // Remove an effect from the manager
