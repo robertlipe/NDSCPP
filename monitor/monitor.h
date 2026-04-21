@@ -45,26 +45,26 @@ inline std::string buildMeter(double value, double threshold, int width = 21)
     return meter;
 }
 
-inline std::wstring buildProgressBar(double value, double maximum, int width = 10) 
+inline std::wstring buildProgressBar(double value, double maximum, int width = 10)
 {
     static const std::array<const wchar_t, 9> blocks = {
         L' ', L'▏', L'▎', L'▍', L'▌', L'▋', L'▊', L'▉', L'█'
     };
-    
+
     double percentage = std::min(1.0, std::max(0.0, value / maximum));
     double exactBlocks = percentage * width;
     int fullBlocks = static_cast<int>(exactBlocks);
     int remainder = static_cast<int>((exactBlocks - fullBlocks) * 8);
-    
+
     std::wstring bar;
     bar.reserve(width); // wstring::reserve() reserves characters, not bytes
     bar.append(fullBlocks, blocks[8]);
-    
+
     if (fullBlocks < width) {
         bar += blocks[remainder];
         bar.append(width - fullBlocks - 1, blocks[0]);
     }
-    
+
     return bar;
 }
 
@@ -123,7 +123,7 @@ inline std::string formatTimeDelta(double delta)
     if (abs(delta) > 100)
         oss << "Unset";
     else
-        oss << std::fixed << std::setprecision(1) << delta << "s " << meter;    
+        oss << std::fixed << std::setprecision(1) << delta << "s " << meter;
     return oss.str();
 }
 
@@ -211,15 +211,15 @@ public:
     {
         // Make content window non-blocking
         nodelay(contentWin, TRUE);
-        
+
         bool running = true;
         auto lastUpdate = steady_clock::now();
-        
+
         while (running)
         {
             auto now = steady_clock::now();
             auto elapsed = duration_cast<milliseconds>(now - lastUpdate);
-            
+
             // Update display every 100ms
             if (elapsed.count() >= 100) {
                 drawHeader();
@@ -249,9 +249,9 @@ public:
                         break;
                 }
             }
-            
+
             // Small sleep to prevent CPU spinning
-            std::this_thread::sleep_for(milliseconds(_fps > 0 ? static_cast<int>(1000.0 / _fps) : 100));
+            std::this_thread::sleep_for(microseconds(_fps > 0 ? static_cast<long long>(1000000.0 / _fps) : 100000LL));
         }
     }
 };

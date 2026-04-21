@@ -24,10 +24,10 @@ public:
         _hue = 0.0;
     }
 
-    void Update(ICanvas& canvas, milliseconds deltaTime) override
+    void Update(ICanvas& canvas, microseconds deltaTime) override
     {
         // Increment the hue based on speed and elapsed time
-        _hue += _speed * deltaTime.count() / 1000.0;
+        _hue += _speed * deltaTime.count() / 1000000.0;
         if (_hue >= 1.0) _hue -= 1.0; // Wrap around hue to stay in [0, 1)
 
         auto& graphics = canvas.Graphics();
@@ -44,7 +44,7 @@ public:
                 if (localHue > 1.0) localHue -= 1.0; // Wrap around hue
 
                 // Convert the hue to RGB and draw the pixel
-                graphics.SetPixel(x, y, CRGB::HSV2RGB(localHue * 360.0)); 
+                graphics.SetPixel(x, y, CRGB::HSV2RGB(localHue * 360.0));
             }
         }
     }
@@ -53,7 +53,7 @@ public:
     friend inline void from_json(const nlohmann::json& j, shared_ptr<ColorWaveEffect>& effect);
 };
 
-inline void to_json(nlohmann::json& j, const ColorWaveEffect & effect) 
+inline void to_json(nlohmann::json& j, const ColorWaveEffect & effect)
 {
     j = {
         {"name", effect.Name()},
@@ -62,7 +62,7 @@ inline void to_json(nlohmann::json& j, const ColorWaveEffect & effect)
     };
 }
 
-inline void from_json(const nlohmann::json& j, shared_ptr<ColorWaveEffect>& effect) 
+inline void from_json(const nlohmann::json& j, shared_ptr<ColorWaveEffect>& effect)
 {
     effect =  make_shared<ColorWaveEffect>(
         j.at("name").get<string>(),

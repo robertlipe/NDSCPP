@@ -25,7 +25,7 @@ public:
     {
     }
 
-    void Update(ICanvas& canvas, milliseconds deltaTime) override
+    void Update(ICanvas& canvas, microseconds deltaTime) override
     {
         canvas.Graphics().Clear(_color);
     }
@@ -34,7 +34,7 @@ public:
     friend inline void from_json(const nlohmann::json& j, shared_ptr<SolidColorFill>& effect);
 };
 
-inline void to_json(nlohmann::json& j, const SolidColorFill & effect) 
+inline void to_json(nlohmann::json& j, const SolidColorFill & effect)
 {
     j = {
         {"name", effect.Name()},
@@ -42,7 +42,7 @@ inline void to_json(nlohmann::json& j, const SolidColorFill & effect)
     };
 }
 
-inline void from_json(const nlohmann::json& j, shared_ptr<SolidColorFill>& effect) 
+inline void from_json(const nlohmann::json& j, shared_ptr<SolidColorFill>& effect)
 {
     effect = make_shared<SolidColorFill>(
             j.at("name").get<string>(),

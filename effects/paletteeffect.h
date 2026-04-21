@@ -1,7 +1,7 @@
 #pragma once
 
 // PaletteEffect
-// 
+//
 // A versatile effect that scrolls a palette of colors across the canvas.  The effect can be configured
 // with a variety of parameters to control the speed, density, and appearance of the scrolling colors.
 //
@@ -16,7 +16,7 @@ using namespace std::chrono;
 #include "../pixeltypes.h"
 #include "../palette.h"
 
-class PaletteEffect : public LEDEffectBase 
+class PaletteEffect : public LEDEffectBase
 {
 private:
     double _iPixel = 0;
@@ -34,7 +34,7 @@ public:
     bool     _Mirrored = false;
 
     // New constructor taking std::vector directly
-    PaletteEffect(const    string & name, 
+    PaletteEffect(const    string & name,
                   const    vector<CRGB> & colors,
                   double   ledColorPerSecond = 3.0,
                   double   ledScrollSpeed = 0.0,
@@ -44,9 +44,9 @@ public:
                   bool     rampedColor = false,
                   double   brightness = 1.0,
                   bool     mirrored = false,
-                  bool     bBlend   = true) 
+                  bool     bBlend   = true)
         : LEDEffectBase(name),
-          _Palette(colors, bBlend), 
+          _Palette(colors, bBlend),
           _iColor(0),
           _LEDColorPerSecond(ledColorPerSecond),
           _LEDScrollSpeed(ledScrollSpeed),
@@ -59,43 +59,43 @@ public:
     {
     }
 
-    void Update(ICanvas& canvas, milliseconds deltaTime) override 
+    void Update(ICanvas& canvas, microseconds deltaTime) override
     {
         auto& graphics = canvas.Graphics();
         const auto width = graphics.Width();
         const auto height = graphics.Height();
         const auto dotcount = width * height;
-        
+
         graphics.Clear(CRGB::Black);
 
         // Pre-calculate constants
-        const double secondsElapsed = deltaTime.count() / 1000.0;
+        const double secondsElapsed = deltaTime.count() / 1000000.0;
         const double cPixelsToScroll = secondsElapsed * _LEDScrollSpeed;
         const double cColorsToScroll = secondsElapsed * _LEDColorPerSecond;
         const uint32_t cLength = (_Mirrored ? dotcount / 2 : dotcount);
         const double cCenter = dotcount / 2.0;
         const double colorIncrement = _Density / _Palette.originalSize();
         const double fadeFactor = 1.0 - _Brightness;
-        
+
         // Update state variables
         _iPixel = fmod(_iPixel + cPixelsToScroll, dotcount);
         _iColor = fmod(_iColor + (cColorsToScroll * _Density), 1.0);
-        
+
         // Draw the scrolling color "dots"
 
         double iColor = _iColor;
-        for (double i = 0; i < cLength; i += _EveryNthDot) 
+        for (double i = 0; i < cLength; i += _EveryNthDot)
         {
             double iPixel = fmod(i + _iPixel, cLength);
             CRGB c = _Palette.getColor(iColor).fadeToBlackBy(fadeFactor);
-            
+
             graphics.SetPixelsF(iPixel + (_Mirrored ? cCenter : 0), _DotSize, c);
-            if (_Mirrored) 
+            if (_Mirrored)
                 graphics.SetPixelsF(cCenter - iPixel, _DotSize, c);
-           
+
             iColor = fmod(iColor + colorIncrement, 1.0);
         }
-        
+
         // Handle pixel 0 flicker prevention
         if (dotcount > 1) {
             graphics.SetPixel(0, 0, graphics.GetPixel(1, 0));
@@ -106,7 +106,7 @@ public:
     friend inline void from_json(const nlohmann::json& j, shared_ptr<PaletteEffect>& effect);
 };
 
-inline void to_json(nlohmann::json& j, const PaletteEffect & effect) 
+inline void to_json(nlohmann::json& j, const PaletteEffect & effect)
 {
     j = {
             {"name",              effect.Name()},
@@ -122,7 +122,7 @@ inline void to_json(nlohmann::json& j, const PaletteEffect & effect)
         };
 }
 
-inline void from_json(const nlohmann::json& j, shared_ptr<PaletteEffect>& effect) 
+inline void from_json(const nlohmann::json& j, shared_ptr<PaletteEffect>& effect)
 {
     effect = make_shared<PaletteEffect>(
         j.at("name").get<string>(),

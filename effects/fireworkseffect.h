@@ -48,10 +48,10 @@ private:
     private:
         static double GetCurrentTime()
         {
-            return static_cast<double>(chrono::duration_cast<chrono::milliseconds>(
+            return static_cast<double>(chrono::duration_cast<chrono::microseconds>(
                                            chrono::steady_clock::now().time_since_epoch())
                                            .count()) /
-                   1000.0;
+                   1000000.0;
         }
     };
 
@@ -72,27 +72,27 @@ public:
     {
     }
 
-    FireworksEffect(const string &name, 
-                    double maxSpeed, 
-                    double newParticleProbability, 
-                    double particlePreignitionTime, 
-                    double particleIgnition, 
-                    double particleHoldTime, 
-                    double particleFadeTime, 
+    FireworksEffect(const string &name,
+                    double maxSpeed,
+                    double newParticleProbability,
+                    double particlePreignitionTime,
+                    double particleIgnition,
+                    double particleHoldTime,
+                    double particleFadeTime,
                     double particleSize)
-        : LEDEffectBase(name), 
-          _maxSpeed(maxSpeed), 
-          _newParticleProbability(newParticleProbability), 
-          _particlePreignitionTime(particlePreignitionTime), 
-          _particleIgnition(particleIgnition), 
-          _particleHoldTime(particleHoldTime), 
-          _particleFadeTime(particleFadeTime), 
-          _particleSize(particleSize), 
+        : LEDEffectBase(name),
+          _maxSpeed(maxSpeed),
+          _newParticleProbability(newParticleProbability),
+          _particlePreignitionTime(particlePreignitionTime),
+          _particleIgnition(particleIgnition),
+          _particleHoldTime(particleHoldTime),
+          _particleFadeTime(particleFadeTime),
+          _particleSize(particleSize),
           _rng(random_device{}())
     {
     }
 
-    void Update(ICanvas &canvas, milliseconds deltaTime) override
+    void Update(ICanvas &canvas, microseconds deltaTime) override
     {
         const auto ledCount = canvas.Graphics().Width() * canvas.Graphics().Height();
 
@@ -133,7 +133,7 @@ public:
             Particle particle = _particles.front();
             _particles.pop();
 
-            particle.Update(deltaTime.count() / 1000.0);
+            particle.Update(deltaTime.count() / 1000000.0);
             CRGB color = particle._starColor;
 
             double fade = 0.0;
@@ -161,7 +161,7 @@ public:
 
     friend inline void to_json(nlohmann::json &j, const FireworksEffect &effect);
     friend inline void from_json(const nlohmann::json &j, shared_ptr<FireworksEffect> &effect);
-   
+
 };
 
 inline void to_json(nlohmann::json &j, const FireworksEffect &effect)
