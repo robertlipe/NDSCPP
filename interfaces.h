@@ -114,9 +114,6 @@ public:
 
     // Called to update the effect, given a canvas and timestamp
     virtual void Update(ICanvas& canvas, microseconds deltaTime) = 0;
-
-    virtual void SetSchedule(const shared_ptr<ISchedule> pSchedule) = 0;
-    virtual const shared_ptr<ISchedule> GetSchedule() const = 0;
 };
 
 // IEffectsManager
@@ -127,15 +124,21 @@ public:
 class IEffectsManager
 {
 public:
+    struct PlaylistItem {
+        shared_ptr<ILEDEffect> effect;
+        shared_ptr<ISchedule>  schedule;
+    };
+
     virtual ~IEffectsManager() = default;
 
-    virtual void AddEffect(shared_ptr<ILEDEffect> effect) = 0;
+    virtual void AddEffect(shared_ptr<ILEDEffect> effect, shared_ptr<ISchedule> schedule = nullptr) = 0;
     virtual void RemoveEffect(shared_ptr<ILEDEffect> & effect) = 0;
     virtual void StartCurrentEffect(ICanvas& canvas) = 0;
     virtual void SetCurrentEffect(size_t index, ICanvas& canvas) = 0;
+    virtual void SetOverrideTimeout(chrono::hours timeout) = 0;
     virtual size_t GetCurrentEffect() const = 0;
     virtual size_t EffectCount() const = 0;
-    virtual vector<shared_ptr<ILEDEffect>> Effects() const = 0;
+    virtual vector<PlaylistItem> Playlist() const = 0;
     virtual void UpdateCurrentEffect(ICanvas& canvas, microseconds microsDelta) = 0;
     virtual void NextEffect() = 0;
     virtual void PreviousEffect() = 0;
@@ -148,7 +151,6 @@ public:
     virtual void Stop() = 0;
     virtual void SetFPS(uint16_t fps) = 0;
     virtual uint16_t GetFPS() const = 0;
-    virtual void SetEffects(vector<shared_ptr<ILEDEffect>> effects) = 0;
     virtual void SetCurrentEffectIndex(int index) = 0;
 };
 

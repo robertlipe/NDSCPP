@@ -6,14 +6,12 @@ using namespace std;
 // A helper class that implements the ILEDEffect interface.
 
 #include "interfaces.h"
-#include "schedule.h"
 
 class LEDEffectBase : public ILEDEffect
 {
 protected:
     string _name;
     string _type;
-    shared_ptr<ISchedule> _ptrSchedule = nullptr;
 
 public:
     LEDEffectBase(const string& name, const string& type = "LEDEffectBase") : _name(name), _type(type) {}
@@ -31,16 +29,6 @@ public:
     // Default implementation for Update does nothing
     void Update(ICanvas& canvas, microseconds deltaTime) override
     {
-    }
-
-    void SetSchedule(const shared_ptr<ISchedule> schedule) override
-    {
-        _ptrSchedule = schedule;
-    }
-
-    const shared_ptr<ISchedule> GetSchedule() const override
-    {
-        return _ptrSchedule;
     }
 };
 

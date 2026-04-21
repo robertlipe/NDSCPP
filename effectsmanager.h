@@ -18,6 +18,7 @@ using namespace chrono;
 // can also be used to clear all effects.
 
 #include "interfaces.h"
+#include "schedule.h"
 #include <vector>
 #include <mutex>
 
@@ -27,163 +28,125 @@ class EffectsManager : public IEffectsManager
     int           _currentEffectIndex; // Index of the current effect
     atomic<bool>  _running;
     bool          _wantsToRun;
-    mutable recursive_mutex _effectsMutex;  // Add recursive_mutex as member
-    vector<shared_ptr<ILEDEffect>> _effects;
+    mutable recursive_mutex _effectsMutex;
     thread        _workerThread;
-    bool          _lastScheduleState = true; // Track last schedule state to detect transitions
+    bool          _lastScheduleState = true;
+
+    // Playlists & Transitions
+    vector<PlaylistItem> _playlist;
+    chrono::system_clock::time_point _overrideExpiration;
+    bool          _overrideActive = false;
+    chrono::hours _defaultOverrideTimeout{4};
+
+    // Physics
+    float         _masterBrightness = 1.0f;
+    int           _targetEffectIndex = -1;
+    enum TransitionState { IDLE, FADING_OUT, FADING_IN } _transitionState = IDLE;
 
 public:
-    EffectsManager(uint16_t fps) : _fps(fps), _currentEffectIndex(-1), _wantsToRun(true), _running(false), _lastScheduleState(true) // No effect selected initially
+    EffectsManager(uint16_t fps) : _fps(fps), _currentEffectIndex(-1), _wantsToRun(true), _running(false)
     {
     }
 
-    ~EffectsManager()
-    {
-        Stop(); // Ensure the worker thread is stopped when the manager is destroyed
-    }
+    ~EffectsManager() { Stop(); }
 
-    void SetFPS(uint16_t fps) override
-    {
-        _fps = fps;
-    }
+    void SetFPS(uint16_t fps) override { _fps = fps; }
+    uint16_t GetFPS() const override { return _fps; }
 
-    uint16_t GetFPS() const override
-    {
-        return _fps;
-    }
-
-    size_t GetCurrentEffect() const override
-    {
-        return _currentEffectIndex;
-    }
-
-    size_t EffectCount() const override
-    {
-        return _effects.size();
-    }
-
-    vector<shared_ptr<ILEDEffect>> Effects() const override
-    {
-        return _effects;
-    }
+    size_t GetCurrentEffect() const override { return _currentEffectIndex; }
+    size_t EffectCount() const override { return _playlist.size(); }
+    vector<PlaylistItem> Playlist() const override { return _playlist; }
 
     // Add an effect to the manager
-    void AddEffect(shared_ptr<ILEDEffect> effect) override
+    void AddEffect(shared_ptr<ILEDEffect> effect, shared_ptr<ISchedule> schedule = nullptr) override
     {
         lock_guard lock(_effectsMutex);
-
-        if (!effect)
-            throw invalid_argument("Cannot add a null effect.");
-        _effects.push_back(effect);
-
-        // Automatically set the first effect as current if none is selected
-        if (_currentEffectIndex == -1)
-            _currentEffectIndex = 0;
+        if (!effect) throw invalid_argument("Cannot add a null effect.");
+        _playlist.push_back({effect, schedule});
+        if (_currentEffectIndex == -1) _currentEffectIndex = 0;
     }
 
     // Remove an effect from the manager
     void RemoveEffect(shared_ptr<ILEDEffect> &effect) override
     {
         lock_guard lock(_effectsMutex);
+        if (!effect) throw invalid_argument("Cannot remove a null effect.");
 
-        if (!effect)
-            throw invalid_argument("Cannot remove a null effect.");
-
-        auto it = remove(_effects.begin(), _effects.end(), effect);
-        if (it != _effects.end())
+        auto it = remove_if(_playlist.begin(), _playlist.end(), [&](const PlaylistItem& item) { return item.effect == effect; });
+        if (it != _playlist.end())
         {
-            auto index = distance(_effects.begin(), it);
-            _effects.erase(it);
-
-            // Adjust the current effect index
-            if (index <= _currentEffectIndex)
+            auto index = distance(_playlist.begin(), it);
+            _playlist.erase(it, _playlist.end());
+            if ((int)index <= _currentEffectIndex)
                 _currentEffectIndex = (_currentEffectIndex > 0) ? _currentEffectIndex - 1 : -1;
-
-            // If no effects remain, reset the current index
-            if (_effects.empty())
-                _currentEffectIndex = -1;
+            if (_targetEffectIndex == (int)index) _targetEffectIndex = -1;
+            if (_playlist.empty()) _currentEffectIndex = -1;
         }
     }
 
-    // Start the current effect
     void StartCurrentEffect(ICanvas &canvas) override
     {
         if (_running && IsEffectSelected())
-            _effects[_currentEffectIndex]->Start(canvas);
+            _playlist[_currentEffectIndex].effect->Start(canvas);
     }
 
     void SetCurrentEffect(size_t index, ICanvas &canvas) override
     {
-        if (index >= _effects.size())
-            throw out_of_range("Effect index out of range.");
-
-        _currentEffectIndex = index;
-
-        StartCurrentEffect(canvas);
+        if (index >= _playlist.size()) throw out_of_range("Effect index out of range.");
+        _overrideActive = true;
+        _overrideExpiration = chrono::system_clock::now() + _defaultOverrideTimeout;
+        if (static_cast<int>(index) != _currentEffectIndex) {
+            _targetEffectIndex = static_cast<int>(index);
+            if (_transitionState == IDLE) _transitionState = FADING_OUT;
+        }
     }
 
-    // Update the current effect and render it to the canvas
+    void SetOverrideTimeout(chrono::hours timeout) override { _defaultOverrideTimeout = timeout; }
+
     void UpdateCurrentEffect(ICanvas &canvas, microseconds microsDelta) override
     {
-        if (IsEffectSelected())
-            _effects[_currentEffectIndex]->Update(canvas, microsDelta);
+        if (IsEffectSelected()) _playlist[_currentEffectIndex].effect->Update(canvas, microsDelta);
     }
 
-    // Switch to the next effect
     void NextEffect() override
     {
-        if (!_effects.empty())
-            _currentEffectIndex = (_currentEffectIndex + 1) % _effects.size();
+        // Internal testing only, normally canvas handles this via SetCurrentEffect
+        if (!_playlist.empty()) {
+            _targetEffectIndex = (_currentEffectIndex + 1) % _playlist.size();
+            _transitionState = FADING_OUT;
+        }
     }
 
-    // Switch to the previous effect
     void PreviousEffect() override
     {
-        if (!_effects.empty())
-            _currentEffectIndex = (_currentEffectIndex == 0) ? _effects.size() - 1 : _currentEffectIndex - 1;
+        if (!_playlist.empty()) {
+            _targetEffectIndex = (_currentEffectIndex == 0) ? _playlist.size() - 1 : _currentEffectIndex - 1;
+            _transitionState = FADING_OUT;
+        }
     }
 
-    // Get the name of the current effect
     string CurrentEffectName() const override
     {
-        if (IsEffectSelected())
-            return _effects[_currentEffectIndex]->Name();
+        if (IsEffectSelected()) return _playlist[_currentEffectIndex].effect->Name();
         return "No Effect Selected";
     }
-
-    // Clear all effects
 
     void ClearEffects() override
     {
         lock_guard lock(_effectsMutex);
-        _effects.clear();
+        _playlist.clear();
         _currentEffectIndex = -1;
+        _targetEffectIndex = -1;
     }
 
-
-    bool WantsToRun() const override
-    {
-        return _wantsToRun;
-    }
-
-    void WantToRun(bool wantsToRun) override
-    {
-        _wantsToRun = wantsToRun;
-    }
-
-    bool IsRunning() const override
-    {
-        return _running;
-    }
-
-    // Start the worker thread to update effects
+    bool WantsToRun() const override { return _wantsToRun; }
+    void WantToRun(bool wantsToRun) override { _wantsToRun = wantsToRun; }
+    bool IsRunning() const override { return _running; }
 
     void Start(ICanvas &canvas) override
     {
-        logger->debug("Starting effects manager with {} effects at {} FPS", _effects.size(), _fps);
-
-        if (_running.exchange(true))
-            return; // Already running
+        logger->debug("Starting effects manager with {} effects tracking at {} FPS", _playlist.size(), _fps);
+        if (_running.exchange(true)) return;
 
         _workerThread = thread([this, &canvas]()
         {
@@ -204,135 +167,115 @@ public:
             while (_running)
             {
                 auto now = steady_clock::now();
+                auto delta = duration_cast<microseconds>(now - lastFrameTimeSteady);
 
-                // When an effect is active, we check every frame.
-                // When no effect is active, we check every 500ms to save CPU.
+                // --- 1. Soft Transition Fading Engine ---
+                if (_transitionState == FADING_OUT) {
+                    _masterBrightness = std::max(0.0f, _masterBrightness - (delta.count() / 1000000.0f));
+                    if (_masterBrightness <= 0.0f) {
+                        lock_guard lock(_effectsMutex);
+                        _currentEffectIndex = _targetEffectIndex;
+                        if (_currentEffectIndex != -1) {
+                            _playlist[_currentEffectIndex].effect->Start(canvas);
+                        } else {
+                            canvas.Graphics().Clear(CRGB::Black); // Explicit clear!
+                        }
+                        _transitionState = FADING_IN;
+                    }
+                } else if (_transitionState == FADING_IN) {
+                    _masterBrightness = std::min(1.0f, _masterBrightness + (delta.count() / 1000000.0f));
+                    if (_masterBrightness >= 1.0f) _transitionState = IDLE;
+                }
+
+                // --- 2. Schedule Tracking ---
                 bool shouldCheckSchedule = _lastScheduleState || (now - lastScheduleCheck >= 500ms);
 
-                int activeIndex = -1;
-                if (shouldCheckSchedule)
-                {
+                if (_overrideActive && system_clock::now() > _overrideExpiration) {
+                    _overrideActive = false;
+                    logger->info("Manual override expired. Resuming schedule automation.");
+                }
+
+                int scheduledTarget = -1;
+                if (!_overrideActive && shouldCheckSchedule) {
                     lastScheduleCheck = now;
                     lock_guard lock(_effectsMutex);
-                    for (int i = 0; i < static_cast<int>(_effects.size()); ++i)
-                    {
-                        auto &effect = _effects[i];
-                        if (effect->GetSchedule() == nullptr || effect->GetSchedule()->IsActive())
-                        {
-                            activeIndex = i;
+                    for (int i = 0; i < static_cast<int>(_playlist.size()); ++i) {
+                        if (!_playlist[i].schedule || _playlist[i].schedule->IsActive()) {
+                            scheduledTarget = i;
                             break;
                         }
                     }
-                }
-                else
-                {
-                    // If we didn't check, assume the state hasn't changed from "inactive"
-                    activeIndex = -1;
+
+                    if (scheduledTarget != _currentEffectIndex && _transitionState == IDLE) { // Automation state change
+                        lock_guard lock(_effectsMutex);
+                        if (scheduledTarget != -1) {
+                             logger->info("Switching to effect '{}' based on schedule.", _playlist[scheduledTarget].effect->Name());
+                        } else {
+                             logger->info("No scheduled items are active for canvas '{}'. Interpolating to black.", canvas.Name());
+                        }
+                        _targetEffectIndex = scheduledTarget;
+                        _transitionState = FADING_OUT;
+                    }
                 }
 
-                // Calculate the actual target timestamp for this packet based on the wall clock
                 frameCount++;
                 auto nextFrameTimeSteady = startTimeSteady + (frameDurationNs * frameCount);
                 auto packetTimestamp = startTimeSystem + (frameDurationNs * frameCount);
 
-                if (activeIndex != -1)
-                {
-                    if (activeIndex != _currentEffectIndex)
-                    {
-                        lock_guard lock(_effectsMutex);
-                        logger->info("Switching to effect '{}' based on schedule.", _effects[activeIndex]->Name());
-                        _currentEffectIndex = activeIndex;
-                        _effects[_currentEffectIndex]->Start(canvas);
-                    }
-
-                    {
-                        lock_guard lock(_effectsMutex);
-                        auto delta = duration_cast<microseconds>(now - lastFrameTimeSteady);
-                        UpdateCurrentEffect(canvas, delta);
-                    }
-
-                    for (const auto &feature : canvas.Features())
-                    {
-                        feature->Socket()->EnqueueFrame(feature->GetDataFrame(time_point_cast<system_clock::duration>(packetTimestamp)));
-                    }
+                // --- 3. Graphics & Logic Tick ---
+                if (_currentEffectIndex != -1) {
+                    lock_guard lock(_effectsMutex);
+                    UpdateCurrentEffect(canvas, delta);
                     _lastScheduleState = true;
                     lastHeartbeatTime = now;
-                }
-                else
-                {
+                } else {
                     if (_lastScheduleState || (now - lastHeartbeatTime) >= 2s) {
-                        {
-                            lock_guard lock(_effectsMutex);
-                            canvas.Graphics().Clear(CRGB::Black);
+                        if (_lastScheduleState) {
+                             lock_guard lock(_effectsMutex);
+                             canvas.Graphics().Clear(CRGB::Black);
+                             _lastScheduleState = false;
                         }
-                        for (const auto &feature : canvas.Features())
-                        {
-                            feature->Socket()->EnqueueFrame(feature->GetDataFrame(time_point_cast<system_clock::duration>(packetTimestamp)));
-                        }
-
-                        if (_lastScheduleState)
-                            logger->info("No scheduled effects are active for canvas '{}'. Sending heartbeats.", canvas.Name());
-
-                        _lastScheduleState = false;
                         lastHeartbeatTime = now;
                     }
                 }
 
+                // --- 4. Interpolate Bytes & Dispatch ---
+                for (const auto &feature : canvas.Features()) {
+                    auto frame = feature->GetDataFrame(time_point_cast<system_clock::duration>(packetTimestamp));
+                    if (_masterBrightness < 1.0f && frame.size() > 24) {
+                        // NightDriver protocol has exactly 24-byte header!
+                        for (size_t i = 24; i < frame.size(); i++) {
+                            frame[i] = static_cast<uint8_t>(frame[i] * _masterBrightness);
+                        }
+                    }
+                    feature->Socket()->EnqueueFrame(std::move(frame));
+                }
+
                 lastFrameTimeSteady = now;
 
-                // Drift detection and re-sync
                 auto actualTime = system_clock::now();
                 auto drift = duration_cast<microseconds>(packetTimestamp - actualTime).count();
-                if (abs(drift) > 200000) // 200ms in microseconds
-                {
+                if (abs(drift) > 200000) {
                     logger->debug("Canvas '{}' clock drift detected: {}us. Re-syncing.", canvas.Name(), drift);
-                    // To re-sync, we'd need to adjust startTimeSystem or frameCount,
-                    // but for now we just log it as it should be much rarer now.
                 }
 
-                if (nextFrameTimeSteady < now - 1s) // Sane reset
-                {
-                    logger->warn("Canvas '{}' fell behind, resetting clock.", canvas.Name());
-                    // Reset to now
-                    return; // Re-entry will handle restart (or we could just reset variables here)
-                }
-
-                if (nextFrameTimeSteady > now)
-                    this_thread::sleep_until(nextFrameTimeSteady);
+                if (nextFrameTimeSteady < now - 1s) return; // Sane reset
+                if (nextFrameTimeSteady > now) this_thread::sleep_until(nextFrameTimeSteady);
             }
- });
+        });
     }
 
-    // Stop the worker thread
     void Stop() override
     {
         logger->debug("Stopping effects manager");
-        if (!_running.exchange(false))
-            return; // Not running
-
-        if (_workerThread.joinable())
-            _workerThread.join();
+        if (!_running.exchange(false)) return;
+        if (_workerThread.joinable()) _workerThread.join();
     }
 
-    void SetEffects(vector<shared_ptr<ILEDEffect>> effects) override
-    {
-        lock_guard lock(_effectsMutex);
-        _effects = std::move(effects);
-
-        if (_currentEffectIndex == -1 && !_effects.empty())
-            _currentEffectIndex = 0;
-    }
-
-    void SetCurrentEffectIndex(int index) override
-    {
-        _currentEffectIndex = index;
-    }
+    void SetCurrentEffectIndex(int index) override { _currentEffectIndex = index; }
 
 private:
-    bool IsEffectSelected() const
-    {
-        return _currentEffectIndex >= 0 && _currentEffectIndex < static_cast<int>(_effects.size());
-    }
+    bool IsEffectSelected() const { return _currentEffectIndex >= 0 && _currentEffectIndex < static_cast<int>(_playlist.size()); }
 };
 
 // Define type aliases for effect (de)serialization functions for legibility reasons
@@ -378,61 +321,42 @@ inline void to_json(nlohmann::json &j, const ILEDEffect &effect)
     auto it = to_from_json_map.find(type);
     if (it == to_from_json_map.end())
     {
-        // Fallback to mangled name for backward compatibility and unregistered types
         type = typeid(effect).name();
         it = to_from_json_map.find(type);
     }
-
     if (it == to_from_json_map.end())
-    {
-        logger->error("Unknown effect type for serialization: {}", type);
-        throw runtime_error("Unknown effect type for serialization: " + type);
-    }
+        throw runtime_error("Unknown effect type: " + type);
+
     it->second.first(j, effect);
     j["type"] = type;
-
-    // Serialize schedule if we have one
-    if (effect.GetSchedule())
-        j["schedule"] = *effect.GetSchedule();
 }
-
-// Dynamically deserialize an effect from JSON based on its indicated type
-// and return it on the unique pointer out reference
-
-// ILEDEffect <-- JSON
 
 inline void from_json(const nlohmann::json &j, shared_ptr<ILEDEffect> & effect)
 {
     auto it = to_from_json_map.find(j["type"]);
-    if (it == to_from_json_map.end())
-    {
-        logger->error("Unknown effect type for deserialization: {}, replacing with magenta fill", j["type"].get<string>());
-        effect = make_shared<SolidColorFill>("Unknown Effect Type", CRGB::Magenta);
+    if (it == to_from_json_map.end()) {
+        effect = make_shared<SolidColorFill>("Unknown Effect", CRGB::Magenta);
         return;
     }
-
     effect = it->second.second(j);
-
-    // Deserialize schedule if present
-    if (j.contains("schedule")) {
-        auto schedule = j["schedule"].get<shared_ptr<ISchedule>>();
-        effect->SetSchedule(schedule);
-    }
 }
-
-// IEffectsManager <-- JSON
 
 inline void to_json(nlohmann::json &j, const IEffectsManager &manager)
 {
-    j =
-    {
+    j = {
         {"fps", manager.GetFPS()},
         {"currentEffectIndex", manager.GetCurrentEffect()},
         {"running", manager.IsRunning()}
     };
 
-    for (const auto &effect : manager.Effects())
-        j["effects"].push_back(*effect);
+    for (const auto &item : manager.Playlist()) {
+        nlohmann::json effJson;
+        to_json(effJson, *item.effect);
+        if (item.schedule) {
+            to_json(effJson["schedule"], *item.schedule);
+        }
+        j["effects"].push_back(effJson);
+    }
 };
 
 // IEffectsManager --> JSON
@@ -440,7 +364,19 @@ inline void to_json(nlohmann::json &j, const IEffectsManager &manager)
 inline void from_json(const nlohmann::json &j, IEffectsManager &manager)
 {
     manager.SetFPS(j.value("fps", uint16_t(30)));
-    manager.SetEffects(j.value("effects", vector<shared_ptr<ILEDEffect>>()));
+
+    if (j.contains("effects")) {
+        for (const auto& effJson : j["effects"]) {
+            shared_ptr<ILEDEffect> effect;
+            from_json(effJson, effect); // Resolves effect type
+            shared_ptr<ISchedule> schedule = nullptr;
+            if (effJson.contains("schedule")) {
+                from_json(effJson["schedule"], schedule);
+            }
+            manager.AddEffect(effect, schedule);
+        }
+    }
+
     manager.SetCurrentEffectIndex(j.value("currentEffectIndex", -1));
 
     // We deserialize the running state to a running *preference*. Directly starting the manager after
