@@ -131,7 +131,7 @@ constexpr uint8_t lerp8by8(uint8_t a, uint8_t b, fract8 frac)
 
 /// Forward declaration of hsv2rgb_rainbow here,
 /// to avoid circular dependencies.
-inline void hsv2rgb_rainbow(const CHSV & hsv, CRGB & rgb, bool fast);
+inline void hsv2rgb_rainbow(const CHSV & hsv, CRGB & rgb, bool fast = true);
 
 typedef enum
 {
@@ -421,10 +421,9 @@ struct CRGB
 
     constexpr CRGB blendWith(const CRGB &other, double blendFactor) const
     {
-        return CRGB(
-            static_cast<uint8_t>(r * (1 - blendFactor) + other.r * blendFactor),
-            static_cast<uint8_t>(g * (1 - blendFactor) + other.g * blendFactor),
-            static_cast<uint8_t>(b * (1 - blendFactor) + other.b * blendFactor));
+        if (blendFactor <= 0.0) return *this;
+        if (blendFactor >= 1.0) return other;
+        return lerp8(other, static_cast<uint8_t>(blendFactor * 255.0));
     }
 
     /// Allow assignment from red, green, and blue
@@ -477,34 +476,19 @@ struct CRGB
 
     static CRGB HSV2RGB(double h, double s = 1.0, double v = 1.0)
     {
-        h = fmod(h, 360.0); // Ensure h is in the range [0, 360)
-        if (h < 0)
-            h += 360.0;
+        // Normalize h to [0, 1) range for hue conversion
+        double h_norm = h / 360.0;
+        h_norm -= floor(h_norm);
+        if (h_norm < 0) h_norm += 1.0;
 
-        uint8_t hi = static_cast<uint8_t>(h / 60.0) % 6;
-        double f = (h / 60.0) - hi;
-        uint8_t p = static_cast<uint8_t>(v * (1.0 - s) * 255);
-        uint8_t q = static_cast<uint8_t>(v * (1.0 - f * s) * 255);
-        uint8_t t = static_cast<uint8_t>(v * (1.0 - (1.0 - f) * s) * 255);
-        uint8_t vByte = static_cast<uint8_t>(v * 255);
+        CHSV hsv(
+            static_cast<uint8_t>(h_norm * 255.0),
+            static_cast<uint8_t>(s * 255.0),
+            static_cast<uint8_t>(v * 255.0));
 
-        switch (hi)
-        {
-        case 0:
-            return CRGB(vByte, t, p);
-        case 1:
-            return CRGB(q, vByte, p);
-        case 2:
-            return CRGB(p, vByte, t);
-        case 3:
-            return CRGB(p, q, vByte);
-        case 4:
-            return CRGB(t, p, vByte);
-        case 5:
-            return CRGB(vByte, p, q);
-        default:
-            return CRGB(0, 0, 0); // Should never reach here
-        }
+        CRGB rgb;
+        hsv2rgb_rainbow(hsv, rgb, true);
+        return rgb;
     }
 
     /// Add one CRGB to another, saturating at 0xFF for each channel
@@ -1235,7 +1219,7 @@ enum EOrder
 
 // Since wave table to use for fast HSV to RGB conversion
 
-constexpr array<uint8_t, 256> HSV_SINE_TABLE = 
+constexpr array<uint8_t, 256> HSV_SINE_TABLE =
 {
     128,131,134,137,140,143,146,149,152,155,158,162,165,167,170,173,
     176,179,182,185,188,190,193,196,198,201,203,206,208,211,213,215,
@@ -1263,13 +1247,13 @@ constexpr array<uint8_t, 256> HSV_SINE_TABLE =
 // (the 'H' in HSV), and at each point get the corresponding RGB
 // color (the 'V' and 'S' in HSV). The result is a smoothly varying
 // rainbow of colors.
-// 
+//
 // The "fast" flag causes the code to use a minimal (and thus faster)
 // set of transitions.  I think Ken Fishkin originally came up with it.
 
-inline void hsv2rgb_rainbow(const CHSV & hsv, CRGB & rgb, bool fast = false) 
+inline void hsv2rgb_rainbow(const CHSV & hsv, CRGB & rgb, bool fast)
 {
-    if (fast) 
+    if (fast)
     {
         // Table-driven fast conversion
         if (hsv.v == 0) { rgb = CRGB(0, 0, 0); return; }
@@ -1286,7 +1270,7 @@ inline void hsv2rgb_rainbow(const CHSV & hsv, CRGB & rgb, bool fast = false)
         uint8_t q = ((uint16_t)val * (255 - (((uint16_t)sat * HSV_SINE_TABLE[offset * 8]) >> 8))) >> 8;
         uint8_t t = ((uint16_t)val * (255 - (((uint16_t)sat * HSV_SINE_TABLE[255 - (offset * 8)]) >> 8))) >> 8;
 
-        switch(sector) 
+        switch(sector)
         {
             case 0:  rgb = CRGB(val, t, p); break;  // Red to Yellow
             case 1:  rgb = CRGB(q, val, p); break;  // Yellow to Green
@@ -1296,10 +1280,10 @@ inline void hsv2rgb_rainbow(const CHSV & hsv, CRGB & rgb, bool fast = false)
             case 5:  rgb = CRGB(val, p, q); break;  // Magenta to Red
             default: rgb = CRGB(val, t, p); break;  // Red to Yellow (wraparound case)
         }
-    } 
-    else 
+    }
+    else
     {
-        // Original smooth floating-point conversion
+        // Smooth floating-point conversion
         float h = hsv.h * (6.0f / 256.0f);
         float s = hsv.s * (1.0f / 255.0f);
         float v = hsv.v * (1.0f / 255.0f);
@@ -1321,9 +1305,9 @@ inline void hsv2rgb_rainbow(const CHSV & hsv, CRGB & rgb, bool fast = false)
 }
 
 // Standard color sequences for use with Palette class
-namespace StandardPalettes 
+namespace StandardPalettes
 {
-    inline const vector<CRGB> Rainbow = 
+    inline const vector<CRGB> Rainbow =
     {
         CRGB(255, 0, 0),     // Pure Red
         CRGB(255, 80, 0),    // Red-Orange
@@ -1335,7 +1319,7 @@ namespace StandardPalettes
         CRGB(143, 0, 255)    // Violet
     };
 
-    inline const vector<CRGB> ChristmasLights = 
+    inline const vector<CRGB> ChristmasLights =
     {
         CRGB(255, 0, 0),     // Red
         CRGB(0, 255, 0),     // Green
@@ -1343,20 +1327,20 @@ namespace StandardPalettes
         CRGB(128, 0, 128)    // Purple
     };
 
-    inline const vector<CRGB> RainbowStripes = 
+    inline const vector<CRGB> RainbowStripes =
     {
         CRGB::Black,   CRGB::Red,
-        CRGB::Black,   CRGB::Orange,   
-        CRGB::Black,   CRGB::Yellow,   
+        CRGB::Black,   CRGB::Orange,
+        CRGB::Black,   CRGB::Yellow,
         CRGB::Black,   CRGB::Green,
         CRGB::Black,   CRGB::Cyan,
         CRGB::Black,   CRGB::Blue,
-        CRGB::Black,   CRGB::Purple,   
+        CRGB::Black,   CRGB::Purple,
         CRGB::Black,   CRGB::Green
     };
 }
 
-inline void to_json(nlohmann::json& j, const CRGB& color) 
+inline void to_json(nlohmann::json& j, const CRGB& color)
 {
     j = {
         {"r", color.r},
@@ -1365,7 +1349,7 @@ inline void to_json(nlohmann::json& j, const CRGB& color)
     };
 }
 
-inline void from_json(const nlohmann::json& j, CRGB& color) 
+inline void from_json(const nlohmann::json& j, CRGB& color)
 {
     color = CRGB(
         j.at("r").get<uint8_t>(),
