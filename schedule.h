@@ -127,7 +127,10 @@ private:
         string t = *token;
         if (t.size() < 3 || t.substr(0, 3) != "SUN") return t; // Fast return for absolute HH:MM:SS
 
-        // Lazy evaluation of solar cache
+        // Lazy solar cache refresh: EffectsManager polls scheduled items at least every 500ms,
+        // so this staleness check catches the midnight day rollover within half a second without
+        // needing a dedicated background thread. As long as the playlist contains at least one
+        // scheduled item -- which it always should -- the cache stays current.
         if (globalLocation) {
             static mutex solarMutex;
             lock_guard<mutex> lock(solarMutex);
