@@ -31,14 +31,17 @@ private:
     uniform_int_distribution<uint8_t> _colorComponentDist; // Random component for saturated colors
 
     int _centerX, _centerY;                             // Center of the canvas
+    double _speedMultiplier;                            // Speed setting from config
+    bool _colorful;                                     // Whether to use saturated colors
 
 public:
-    StarfieldEffect(const string& name, int starCount = 100)
+    explicit StarfieldEffect(const string& name, int starCount = 100, double speedMultiplier = 1.0, bool colorful = true)
         : LEDEffectBase(name, "StarfieldEffect"), _starCount(starCount), _rng(random_device{}()),
-          _speedDist(5.0, 20.0),                        // Increased speed for hyperspace effect
+          _speedDist(5.0 * max(0.01, speedMultiplier), 20.0 * max(0.01, speedMultiplier)), // Increased speed for hyperspace effect
           _directionDist(0, 2 * M_PI),                  // Full 360° angular range
           _brightnessDist(28, 255), _colorChanceDist(0, 1),
-          _colorComponentDist(0, 255), _centerX(0), _centerY(0)
+          _colorComponentDist(0, 255), _centerX(0), _centerY(0),
+          _speedMultiplier(speedMultiplier), _colorful(colorful)
     {
     }
 
@@ -48,9 +51,11 @@ public:
         _centerY = canvas.Graphics().Height() / 2;
 
         _stars.clear();
+        _stars.reserve(_starCount);
         for (int i = 0; i < _starCount; ++i)
         {
-            _stars.push_back(CreateRandomStar());
+            _stars.emplace_back();
+            InitializeStar(_stars.back());
         }
         canvas.Graphics().Clear(CRGB::Black);
     }
@@ -72,7 +77,7 @@ public:
             // If the star is out of bounds, respawn it
             if (star.x < 0 || star.x >= graphics.Width() || star.y < 0 || star.y >= graphics.Height())
             {
-                star = CreateRandomStar();
+                InitializeStar(star);
             }
 
             // Draw the star
@@ -83,19 +88,18 @@ public:
     }
 
 private:
-    Star CreateRandomStar()
+    void InitializeStar(Star& star)
     {
         // Generate a random speed and direction
         double speed = _speedDist(_rng);
         double angle = _directionDist(_rng);
 
         // Compute velocity components
-        double dx = speed * cos(angle);
-        double dy = speed * sin(angle);
+        star.dx = speed * cos(angle);
+        star.dy = speed * sin(angle);
 
         // Determine color: 50% chance for random saturated color, otherwise white
-        CRGB color;
-        if (_colorChanceDist(_rng) == 0)
+        if (_colorful && _colorChanceDist(_rng) == 0)
         {
             uint8_t red = _colorComponentDist(_rng);
             uint8_t green = _colorComponentDist(_rng);
@@ -110,22 +114,17 @@ private:
             else
                 blue = 255;
 
-            color = CRGB(red, green, blue);
+            star.color = CRGB(red, green, blue);
         }
         else
         {
             // White color
-            color = CRGB(255, 255, 255);
+            star.color = CRGB(255, 255, 255);
         }
 
-        return Star{
-            static_cast<double>(_centerX),
-            static_cast<double>(_centerY),
-            dx,
-            dy,
-            _brightnessDist(_rng),
-            color
-        };
+        star.x = static_cast<double>(_centerX);
+        star.y = static_cast<double>(_centerY);
+        star.brightness = _brightnessDist(_rng);
     }
 
     friend inline void to_json(nlohmann::json& j, const StarfieldEffect & effect);
@@ -136,7 +135,9 @@ inline void to_json(nlohmann::json& j, const StarfieldEffect & effect)
 {
     j = {
         {"name", effect.Name()},
-        {"starCount", effect._starCount}
+        {"starCount", effect._starCount},
+        {"speed", effect._speedMultiplier},
+        {"colorful", effect._colorful}
     };
 }
 
@@ -144,6 +145,8 @@ inline void from_json(const nlohmann::json& j, shared_ptr<StarfieldEffect>& effe
 {
     effect = make_shared<StarfieldEffect>(
         j.at("name").get<string>(),
-        j.value("starCount", 100)
+        j.value("starCount", 100),
+        j.value("speed", 1.0),
+        j.value("colorful", true)
     );
 }

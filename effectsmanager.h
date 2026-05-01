@@ -7,6 +7,7 @@ using namespace chrono;
 #include "effects/misceffects.h"
 #include "effects/paletteeffect.h"
 #include "effects/starfield.h"
+#include "effects/twinkleeffect.h"
 #include "effects/videoeffect.h"
 #include "effects/bouncingballeffect.h"
 #include "effects/auroraeffect.h"
@@ -150,8 +151,8 @@ public:
         _workerThread = thread([this, &canvas]()
         {
             const auto frameDurationNs = nanoseconds(1000000000LL / _fps);
-            const auto startTimeSteady = steady_clock::now();
-            const auto startTimeSystem = system_clock::now();
+            auto startTimeSteady = steady_clock::now();
+            auto startTimeSystem = system_clock::now();
 
             auto lastFrameTimeSteady = startTimeSteady;
             auto lastHeartbeatTime = startTimeSteady;
@@ -258,6 +259,10 @@ public:
                 auto drift = duration_cast<microseconds>(packetTimestamp - actualTime).count();
                 if (abs(drift) > 200000) {
                     logger->debug("Canvas '{}' clock drift detected: {}us. Re-syncing.", canvas.Name(), drift);
+                    startTimeSteady = steady_clock::now();
+                    startTimeSystem = system_clock::now();
+                    frameCount = 0;
+                    lastFrameTimeSteady = startTimeSteady;
                 }
 
                 if (nextFrameTimeSteady < now - 1s) return; // Sane reset
@@ -312,6 +317,7 @@ static const map<string, pair<EffectSerializer, EffectDeserializer>> to_from_jso
     jsonPair<SolidColorFill>("SolidColorFill"),
     jsonPair<PaletteEffect>("PaletteEffect"),
     jsonPair<StarfieldEffect>("StarfieldEffect"),
+    jsonPair<TwinkleEffect>("TwinkleEffect"),
     jsonPair<MP4PlaybackEffect>("MP4PlaybackEffect"),
     jsonPair<AuroraEffect>("AuroraEffect"),
 };
