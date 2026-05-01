@@ -56,7 +56,7 @@ private:
     };
 
     vector<CRGB> _palette;
-    queue<Particle> _particles;
+    vector<Particle> _particles;
     mt19937 _rng;
 
     double _maxSpeed = 175.0;
@@ -68,11 +68,11 @@ private:
     double _particleSize = 1.0;
 
 public:
-    FireworksEffect(const string &name) : LEDEffectBase(name, "FireworksEffect"), _rng(random_device{}())
+    explicit FireworksEffect(const string &name) : LEDEffectBase(name, "FireworksEffect"), _rng(random_device{}())
     {
     }
 
-    FireworksEffect(const string &name,
+    explicit FireworksEffect(const string &name,
                     double maxSpeed,
                     double newParticleProbability,
                     double particlePreignitionTime,
@@ -105,58 +105,60 @@ public:
                 int particleCount = Utilities::RandomInt(10, 50);
                 double multiplier = Utilities::RandomDouble(1.0, 3.0);
 
+                if (_particles.capacity() < _particles.size() + particleCount) {
+                     _particles.reserve(_particles.size() + particleCount);
+                }
+
                 for (int j = 0; j < particleCount; ++j)
                 {
-                    _particles.emplace(color, startPos, _maxSpeed * multiplier, _rng);
+                    _particles.emplace_back(color, startPos, _maxSpeed * multiplier, _rng);
                 }
             }
         }
 
         while (_particles.size() > ledCount)
         {
-            _particles.pop();
+            _particles.erase(_particles.begin());
         }
 
-        // canvas.Graphics().Clear(CRGB::Black);
         canvas.Graphics().FadeFrameBy(64);
 
-        auto particleIter = _particles.front();
-        while (!_particles.empty() && particleIter.Age() > _particleHoldTime + _particleIgnition + _particleFadeTime)
+        // Update existing particles and remove dead ones
+        double dt = deltaTime.count() / 1000000.0;
+        
+        auto it = _particles.begin();
+        while (it != _particles.end())
         {
-            _particles.pop();
-            particleIter = _particles.front();
-        }
-
-        queue<Particle> newParticles;
-        while (!_particles.empty())
-        {
-            Particle particle = _particles.front();
-            _particles.pop();
-
-            particle.Update(deltaTime.count() / 1000000.0);
-            CRGB color = particle._starColor;
-
-            double fade = 0.0;
-            if (particle.Age() < _particleIgnition + _particlePreignitionTime)
+            if (it->Age() > _particleHoldTime + _particleIgnition + _particleFadeTime)
             {
-                color = CRGB::White;
+                it = _particles.erase(it);
             }
             else
             {
-                double age = particle.Age();
-                if (age > _particleHoldTime + _particleIgnition)
+                it->Update(dt);
+                CRGB color = it->_starColor;
+
+                double fade = 0.0;
+                if (it->Age() < _particleIgnition + _particlePreignitionTime)
                 {
-                    fade = (age - _particleHoldTime - _particleIgnition) / _particleFadeTime;
+                    color = CRGB::White;
                 }
-                color.fadeToBlackBy(fade);
+                else
+                {
+                    double age = it->Age();
+                    if (age > _particleHoldTime + _particleIgnition)
+                    {
+                        fade = (age - _particleHoldTime - _particleIgnition) / _particleFadeTime;
+                    }
+                    color.fadeToBlackBy(fade);
+                }
+
+                _particleSize = max(1.0, (1.0 - fade) * (ledCount / 500.0));
+                canvas.Graphics().SetPixelsF(it->_position, _particleSize, color);
+                
+                ++it;
             }
-
-            _particleSize = max(1.0, (1.0 - fade) * (ledCount / 500.0));
-            canvas.Graphics().SetPixelsF(particle._position, _particleSize, color);
-
-            newParticles.push(particle);
         }
-        _particles.swap(newParticles);
     }
 
     friend inline void to_json(nlohmann::json &j, const FireworksEffect &effect);

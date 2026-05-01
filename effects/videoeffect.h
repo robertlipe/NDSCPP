@@ -28,6 +28,7 @@ private:
     int                     _videoStreamIndex = -1;
     atomic<bool>            _initialized = false;
     mutable recursive_mutex _ffmpegMutex; // recursive_mutex to allow multiple locks by the same thread
+    vector<uint8_t>         _rgbBuffer;   // Pre-allocated frame buffer
 
     bool AfterInitError(const string& message)
     {
@@ -113,7 +114,7 @@ private:
 
 public:
 
-    MP4PlaybackEffect(const string& name, const string& filePath)
+    explicit MP4PlaybackEffect(const string& name, const string& filePath)
         : LEDEffectBase(name, "MP4PlaybackEffect"), _filePath(filePath) {}
 
     ~MP4PlaybackEffect()
@@ -140,6 +141,8 @@ public:
             _codecCtx->width, _codecCtx->height, _codecCtx->pix_fmt,
             canvasWidth, canvasHeight, AV_PIX_FMT_RGB24,
             SWS_BILINEAR, nullptr, nullptr, nullptr);
+
+        _rgbBuffer.resize(canvasWidth * canvasHeight * 3);
     }
 
     void Update(ICanvas& canvas, microseconds deltaTime) override
@@ -159,10 +162,8 @@ public:
                         int canvasWidth = graphics.Width();
                         int canvasHeight = graphics.Height();
 
-                        // Buffer for RGB24 pixels
-                        vector<uint8_t> rgbBuffer(canvasWidth * canvasHeight * 3);
-
-                        uint8_t* dstData[1] = { rgbBuffer.data() };
+                        // Use pre-allocated buffer for RGB24 pixels
+                        uint8_t* dstData[1] = { _rgbBuffer.data() };
                         int dstLinesize[1] = { 3 * canvasWidth };
 
                         sws_scale(_swsCtx, _frame->data, _frame->linesize, 0, _codecCtx->height, dstData, dstLinesize);
@@ -173,7 +174,7 @@ public:
                             for (int x = 0; x < canvasWidth; ++x)
                             {
                                 int idx = (y * canvasWidth + x) * 3;
-                                graphics.SetPixel(x, y, CRGB(rgbBuffer[idx], rgbBuffer[idx + 1], rgbBuffer[idx + 2]));
+                                graphics.SetPixel(x, y, CRGB(_rgbBuffer[idx], _rgbBuffer[idx + 1], _rgbBuffer[idx + 2]));
                             }
                         }
 
