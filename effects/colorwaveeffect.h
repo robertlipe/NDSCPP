@@ -13,7 +13,7 @@ private:
     double _waveFrequency; // Frequency of the wave pattern
 
 public:
-    ColorWaveEffect(const string& name, double speed = 0.5, double waveFrequency = 10.0)
+    explicit ColorWaveEffect(const string& name, double speed = 0.5, double waveFrequency = 10.0)
         : LEDEffectBase(name, "ColorWaveEffect"), _hue(0.0), _speed(speed), _waveFrequency(waveFrequency)
     {
     }

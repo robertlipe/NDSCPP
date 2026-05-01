@@ -34,7 +34,7 @@ public:
     bool     _Mirrored = false;
 
     // New constructor taking std::vector directly
-    PaletteEffect(const    string & name,
+    explicit PaletteEffect(const    string & name,
                   const    vector<CRGB> & colors,
                   double   ledColorPerSecond = 3.0,
                   double   ledScrollSpeed = 0.0,

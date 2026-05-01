@@ -14,7 +14,7 @@ private:
     double _brightness;
 
 public:
-    AuroraEffect(const string& name, double speed = 0.2, double brightness = 1.0)
+    explicit AuroraEffect(const string& name, double speed = 0.2, double brightness = 1.0)
         : LEDEffectBase(name, "AuroraEffect"), _time(0.0), _speed(speed), _brightness(brightness)
     {
     }
