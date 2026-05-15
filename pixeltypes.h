@@ -1368,9 +1368,9 @@ inline void from_json(const nlohmann::json& j, CRGB& color)
         );
     } else {
         color = CRGB(
-            j.at("r").get<uint8_t>(),
-            j.at("g").get<uint8_t>(),
-            j.at("b").get<uint8_t>()
+            j.value("r", j.value("red", uint8_t(0))),
+            j.value("g", j.value("green", uint8_t(0))),
+            j.value("b", j.value("blue", uint8_t(0)))
         );
     }
 }
