@@ -215,6 +215,9 @@ public:
                         }
                         _targetEffectIndex = scheduledTarget;
                         _transitionState = FADING_OUT;
+                    } else if (scheduledTarget == _currentEffectIndex && _currentEffectIndex != -1 && _masterBrightness <= 0.0f && _transitionState == IDLE) {
+                        // Startup case: we are already on the right effect (from config), but we need to fade in from black.
+                        _transitionState = FADING_IN;
                     }
                 }
 
@@ -312,14 +315,23 @@ pair<string, pair<EffectSerializer, EffectDeserializer>> jsonPair(const string &
 static const map<string, pair<EffectSerializer, EffectDeserializer>> to_from_json_map =
 {
     jsonPair<BouncingBallEffect>("BouncingBallEffect"),
+    jsonPair<BouncingBallEffect>("BouncingBall"),
     jsonPair<ColorWaveEffect>("ColorWaveEffect"),
+    jsonPair<ColorWaveEffect>("ColorWave"),
     jsonPair<FireworksEffect>("FireworksEffect"),
+    jsonPair<FireworksEffect>("Fireworks"),
     jsonPair<SolidColorFill>("SolidColorFill"),
     jsonPair<PaletteEffect>("PaletteEffect"),
+    jsonPair<PaletteEffect>("Palette"),
     jsonPair<StarfieldEffect>("StarfieldEffect"),
+    jsonPair<StarfieldEffect>("Starfield"),
     jsonPair<TwinkleEffect>("TwinkleEffect"),
+    jsonPair<TwinkleEffect>("Twinkle"),
     jsonPair<MP4PlaybackEffect>("MP4PlaybackEffect"),
+    jsonPair<MP4PlaybackEffect>("MP4Playback"),
+    jsonPair<MP4PlaybackEffect>("Video"),
     jsonPair<AuroraEffect>("AuroraEffect"),
+    jsonPair<AuroraEffect>("Aurora"),
 };
 
 // Dynamically serialize an effect to JSON based on its actual type.
