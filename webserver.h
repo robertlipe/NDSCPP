@@ -327,6 +327,24 @@ public:
                 }
             });
 
+        // Manually switch active effect on canvas (adds a 4-hour schedule override)
+        CROW_ROUTE(_crowApp, "/api/canvases/<int>/effects/active/<int>")
+            .methods(crow::HTTPMethod::POST)([&](int canvasId, int effectIndex) -> crow::response
+            {
+                try
+                {
+                    unique_lock writeLock(_apiMutex);
+                    auto canvas = _controller.GetCanvasById(canvasId);
+                    canvas->Effects().SetCurrentEffect(effectIndex, *canvas);
+                    return crow::response(crow::OK);
+                }
+                catch (const exception& e)
+                {
+                    logger->error("Error setting active effect for canvas {}: {}", canvasId, e.what());
+                    return crow::response(crow::BAD_REQUEST, string("Error: ") + e.what());
+                }
+            });
+
         CROW_ROUTE(_crowApp, "/")
         ([](const crow::request&, crow::response& res)
         {
