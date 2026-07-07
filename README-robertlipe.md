@@ -52,6 +52,18 @@ This document serves as an architectural changelog and reference for all customi
 - Restored backward compatibility for older REST API integrations, including color keys and legacy schedule support.
 - Added human-readable configuration aliases (e.g. supporting `"Fireworks"` mapping to `MP4PlaybackEffect` configurations).
 
+### Manual Effect Override Route
+- Added route `POST /api/canvases/<canvasId>/effects/active/<effectIndex>` to set the active effect on a canvas.
+- Triggers a 4-hour manual override timeout, preventing schedule automation from interrupting current playback until expiration.
+
+### Interactive Control Script (`set_effect.py`)
+- Created a python CLI helper script `set_effect.py` for manual control.
+- Allows changing effects case-insensitively by canvas name or effect name (or by index/ID).
+- Displays validation options (available canvases and effects) if search terms don't match.
+
+### Static UI Assets Resolution
+- Resolved HTTP 404 root errors on port 7777 by creating a symlink `static -> ndsweb/dist/monitor-web` so the C++ Crow webserver can locate and serve the compiled Angular monitor frontend assets.
+
 ---
 
 ## 4. Visual Effects & Memory (STL) Refactoring
