@@ -5,6 +5,14 @@ using namespace std;
 #include "../ledeffectbase.h"
 #include "../pixeltypes.h"
 
+// ColorWaveEffect
+//
+// Visual Result:
+//   A rolling rainbow gradient pattern moving steadily across the canvas.
+//   Converts rolling HSV coordinates into RGB output.
+//
+// Mood:
+//   Cheerful, vibrant, retro-party, and high-energy.
 class ColorWaveEffect : public LEDEffectBase
 {
 private:

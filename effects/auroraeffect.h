@@ -6,6 +6,15 @@ using namespace std;
 #include "../pixeltypes.h"
 #include <cmath>
 
+// AuroraEffect
+//
+// Visual Result:
+//   Organic, undulating waves of color (typically greens, blues, and purples)
+//   shifting across the 2D plane. Uses overlapping sine and square-root functions
+//   to simulate fluid dancing light.
+//
+// Mood:
+//   Calming, mystical, organic, and slow-moving. Excellent for evening ambiance.
 class AuroraEffect : public LEDEffectBase
 {
 private:

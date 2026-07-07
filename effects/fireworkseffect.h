@@ -12,6 +12,14 @@ using namespace std::chrono;
 #include <cmath>
 #include <queue>
 
+// FireworksEffect
+//
+// Visual Result:
+//   Simulates firework shells launching and exploding. Sparkles burst from
+//   ignition positions, decelerate, and fade to black in randomized palettes.
+//
+// Mood:
+//   Festive, explosive, celebratory, and eye-catching.
 class FireworksEffect : public LEDEffectBase
 {
 private:
@@ -125,7 +133,7 @@ public:
 
         // Update existing particles and remove dead ones
         double dt = deltaTime.count() / 1000000.0;
-        
+
         auto it = _particles.begin();
         while (it != _particles.end())
         {
@@ -155,7 +163,7 @@ public:
 
                 _particleSize = max(1.0, (1.0 - fade) * (ledCount / 500.0));
                 canvas.Graphics().SetPixelsF(it->_position, _particleSize, color);
-                
+
                 ++it;
             }
         }

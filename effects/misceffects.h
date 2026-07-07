@@ -10,6 +10,14 @@ using namespace std::chrono;
 #include <random>
 #include <cmath>
 
+// SolidColorFill
+//
+// Visual Result:
+//   Fills the entire canvas with a single static RGB color.
+//
+// Mood:
+//   Minimalist, steady, functional. Perfect for task lighting, ambient washes,
+//   or acting as a solid backdrop.
 class SolidColorFill : public LEDEffectBase
 {
 private:

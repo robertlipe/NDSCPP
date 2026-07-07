@@ -16,6 +16,15 @@ using namespace std::chrono;
 #include "../pixeltypes.h"
 #include "../palette.h"
 
+// PaletteEffect
+//
+// Visual Result:
+//   Scrolls a custom color palette across the canvas. Features independent
+//   controls for movement speed, color morphing frequency, dot spacing, and mirroring.
+//
+// Mood:
+//   Highly customizable, ranging from active shifting patterns to slow,
+//   moody, ambient color flows.
 class PaletteEffect : public LEDEffectBase
 {
 private:

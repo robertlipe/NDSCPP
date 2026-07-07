@@ -10,6 +10,16 @@ using namespace std::chrono;
 #include <random>
 #include <cmath>
 
+// StarfieldEffect
+//
+// Visual Result:
+//   Simulates flying forward through space (like a hyperspace or warp effect).
+//   Stars spawn at the center and radiate outwards towards the canvas boundaries.
+//   Leaves motion blur trails behind moving pixels by partially fading the frame
+//   rather than clearing it completely.
+//
+// Mood:
+//   High energy, dynamic, and motion-oriented. Suitable for active or sci-fi themes.
 class StarfieldEffect : public LEDEffectBase
 {
 private:

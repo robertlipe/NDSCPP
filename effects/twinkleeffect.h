@@ -10,6 +10,16 @@ using namespace std::chrono;
 #include <random>
 #include <cmath>
 
+// TwinkleEffect
+//
+// Visual Result:
+//   Simulates a peaceful, stationary night sky.
+//   Stars fade in and out at fixed random positions using a sine-wave oscillation,
+//   with no movement or velocity vectors.
+//   Clears the frame completely every tick to ensure zero motion trails or pixel noise.
+//
+// Mood:
+//   Calm, quiet, and ambient. Perfect as a nightlight mode or low-energy background.
 class TwinkleEffect : public LEDEffectBase
 {
 private:
@@ -33,7 +43,7 @@ private:
     uniform_int_distribution<uint8_t> _brightnessDist;
     uniform_int_distribution<int> _colorChanceDist;
     uniform_int_distribution<uint8_t> _colorComponentDist;
-    
+
     int _width, _height;
 
 public:
@@ -79,9 +89,9 @@ public:
             // Draw star
             double brightnessFactor = sin(star.phase);
             if (brightnessFactor < 0) brightnessFactor = 0;
-            
+
             uint8_t currentBrightness = static_cast<uint8_t>(star.maxBrightness * brightnessFactor);
-            
+
             CRGB drawColor = star.color;
             drawColor.r = (drawColor.r * currentBrightness) / 255;
             drawColor.g = (drawColor.g * currentBrightness) / 255;

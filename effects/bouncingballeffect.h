@@ -10,6 +10,14 @@ using namespace std::chrono;
 #include <random>
 #include <cmath>
 
+// BouncingBallEffect
+//
+// Visual Result:
+//   Simulates multiple independent, colored balls bouncing under the physics
+//   of gravity, impact velocity, and dampening coefficients. Can be mirrored.
+//
+// Mood:
+//   Playful, kinetic, mechanical, and structured yet fluid. Good for interactive shows.
 class BouncingBallEffect : public LEDEffectBase
 {
 private:

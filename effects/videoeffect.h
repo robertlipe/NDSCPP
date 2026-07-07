@@ -16,6 +16,13 @@ extern "C"
     #include <libswscale/swscale.h>
 }
 
+// MP4PlaybackEffect (Video)
+//
+// Visual Result:
+//   Decodes video file frames via FFmpeg and maps them directly onto the canvas layout.
+//
+// Mood:
+//   Cinematic, narrative, or thematic. Mood matches the loaded video file source.
 class MP4PlaybackEffect : public LEDEffectBase
 {
 private:
