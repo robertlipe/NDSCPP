@@ -19,11 +19,18 @@ The web UI is served from the `static/` directory (mapped via symlink to `ndsweb
 
 ```shell
 make -C tests                                                        # build tests
-LD_LIBRARY_PATH=${LD_LIBRARY_PATH}:/usr/local/lib ./tests/tests      # run all tests
-LD_LIBRARY_PATH=${LD_LIBRARY_PATH}:/usr/local/lib ./tests/tests --gtest_filter=SuiteName.TestName
+# If port 7777 is already in use (production daemon is running):
+./ndscpp -p 7778 -c config.led.example &                             # start test server in background
+NDSCPP_TEST_PORT=7778 ./tests/tests                                  # run tests on 7778
+kill $!                                                              # clean up background server
+
+# Otherwise (standard clean environment):
+./ndscpp &
+./tests/tests
+kill $!
 ```
 
-Tests require a running `ndscpp` instance (integration tests using GoogleTest + cpr, not unit tests).
+Tests require a running `ndscpp` instance (integration tests using GoogleTest + cpr, not unit tests). If port 7777 is occupied on the system, always fallback to starting the test server on port 7778 and running the test binary with `NDSCPP_TEST_PORT=7778`.
 
 ### Monitor
 

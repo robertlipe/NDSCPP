@@ -6,7 +6,13 @@ using json = nlohmann::json;
 using namespace std;
 using namespace std::chrono;
 
-const std::string BASE_URL = "http://localhost:7777/api";
+#include <cstdlib>
+
+const std::string BASE_URL = []() {
+    const char* env_port = std::getenv("NDSCPP_TEST_PORT");
+    std::string port = env_port ? env_port : "7777";
+    return "http://localhost:" + port + "/api";
+}();
 
 const int stddelay = 5;
 
