@@ -446,9 +446,9 @@ export class MonitorComponent implements OnChanges {
 
             data.fpsStatus = fps < 0.8 * canvas.effectsManager.fps ? 'warning' : 'good';
             data.bufferStatus =
-                ratio >= 0.25 && ratio <= 0.85
+                ratio >= 0.50
                     ? 'good'
-                    : ratio > 0.95
+                    : ratio >= 0.20
                     ? 'warning'
                     : 'danger';
 

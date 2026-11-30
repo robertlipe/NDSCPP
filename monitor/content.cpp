@@ -166,8 +166,8 @@ void Monitor::drawContent()
                         size_t bufferSize = stats["bufferSize"].get<size_t>();
                         double ratio = static_cast<double>(bufferPos) / bufferSize;
 
-                        int colorPair = (ratio >= 0.25 && ratio <= 0.85) ? 1 :
-                                      (ratio > 0.95) ? 2 : 3;
+                        int colorPair = (ratio >= 0.50) ? 1 :
+                                      (ratio >= 0.20) ? 2 : 3;
 
                         wattron(contentWin, COLOR_PAIR(colorPair));
                         mvwprintw(contentWin, row - scrollOffset, x, "%zu", bufferPos);
