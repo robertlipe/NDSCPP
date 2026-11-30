@@ -28,6 +28,7 @@ class LEDFeature : public ILEDFeature
     uint8_t     _channel;
     bool        _redGreenSwap;
     uint32_t    _clientBufferCount;
+    double      _timeOffset;
     shared_ptr<ISocketChannel> _ptrSocketChannel;
     static atomic<uint32_t> _nextId;
     uint32_t _id;
@@ -43,7 +44,8 @@ public:
                bool           reversed = false,
                uint8_t        channel = 0,
                bool           redGreenSwap = false,
-               uint32_t       clientBufferCount = 24)
+               uint32_t       clientBufferCount = 24,
+               double         timeOffset = -1.0)
         : _width(width),
           _height(height),
           _offsetX(offsetX),
@@ -52,6 +54,7 @@ public:
           _channel(channel),
           _redGreenSwap(redGreenSwap),
           _clientBufferCount(clientBufferCount),
+          _timeOffset(timeOffset),
           _id(_nextId++)
     {
         _ptrSocketChannel = make_shared<SocketChannel>(hostName, friendlyName, port);
@@ -82,9 +85,12 @@ public:
 
     double TimeOffset () const override
     {
-        // 0.0s lead forces the client to display frames immediately.
-        // This is the safest setting to verify the protocol is working.
-        return 0.0;
+        if (_timeOffset >= 0.0)
+            return _timeOffset;
+
+        constexpr auto kBufferFillRatio = 0.80;
+        double fps = (_canvas && _canvas->Effects().GetFPS() > 0) ? _canvas->Effects().GetFPS() : 30.0;
+        return (_clientBufferCount * kBufferFillRatio) / fps;
     }
 
     virtual shared_ptr<ISocketChannel> Socket() override
@@ -224,6 +230,7 @@ inline void from_json(const nlohmann::json& j, shared_ptr<ILEDFeature> & feature
         j.value("reversed", false),
         j.value("channel", uint8_t(0)),
         j.value("redGreenSwap", false),
-        j.value("clientBufferCount", uint32_t(24))
+        j.value("clientBufferCount", uint32_t(24)),
+        j.value("timeOffset", -1.0)
     );
 }

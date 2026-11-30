@@ -266,6 +266,8 @@ class SocketChannel : public ISocketChannel
     size_t _totalQueuedBytes;  // Track total memory usage
     thread _workerThread;
 
+    vector<uint8_t> _responseBuffer;
+
 
 public:
     SocketChannel(const string& hostName, const string& friendlyName, uint16_t port = 49152)
@@ -531,59 +533,87 @@ private:
 
     optional<ClientResponse> ReadSocketResponse()
     {
-        const size_t cbToRead = sizeof(ClientResponse);
         optional<ClientResponse> lastResponse;
 
         pollfd pfd;
         pfd.fd = _socketFd;
         pfd.events = POLLIN;
 
-        // Keep reading while there's data available
+        // Drain all incoming bytes directly into the accumulator buffer (16-byte aligned heap)
         while (poll(&pfd, 1, 0) > 0)
         {
-            uint8_t byteCount = 0;
-            ssize_t readBytes = recv(_socketFd, &byteCount, 1, MSG_PEEK);
-            if (readBytes <= 0)
-                break;
-
-            if (byteCount != static_cast<uint8_t>(cbToRead))
+            size_t curSize = _responseBuffer.size();
+            _responseBuffer.resize(curSize + 512);
+            ssize_t readBytes = recv(_socketFd, _responseBuffer.data() + curSize, 512, 0);
+            if (readBytes > 0)
             {
-                if (byteCount == sizeof(OldClientResponse))
+                _responseBuffer.resize(curSize + readBytes);
+            }
+            else
+            {
+                _responseBuffer.resize(curSize); // Rollback unused space
+                if (readBytes == 0)
                 {
-                    OldClientResponse oldResponse;
-                    readBytes = recv(_socketFd, &oldResponse, sizeof(OldClientResponse), 0);
-                    if (readBytes < (ssize_t)sizeof(OldClientResponse))
+                    // Peer closed cleanly
+                    logger->debug("Socket closed by peer for {} [{}]", _hostName, _friendlyName);
+                    CloseSocket();
+                    return nullopt;
+                }
+                else
+                {
+                    if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
                     {
-                        // Incomplete read, leave it for next time (or handle error if < 0)
-                        return lastResponse;
+                        logger->warn("Read error {} on {} [{}]: {}", errno, _hostName, _friendlyName, strerror(errno));
+                        CloseSocket();
+                        return nullopt;
                     }
-                    ClientResponse response;
-                    response = oldResponse;
-                    lastResponse = response;
-                    lastResponse->TranslateClientResponse();
-                    continue;
+                    break;
+                }
+            }
+        }
+
+        // Process any complete responses from the accumulator buffer
+        while (!_responseBuffer.empty())
+        {
+            uint8_t byteCount = _responseBuffer[0];
+
+            if (byteCount == sizeof(ClientResponse))
+            {
+                if (_responseBuffer.size() < sizeof(ClientResponse))
+                {
+                    // Incomplete response; keep buffer intact and wait for more bytes
+                    break;
                 }
 
-                // If it's not a known size, the stream is truly desynced.
+                ClientResponse response;
+                memcpy(&response, _responseBuffer.data(), sizeof(ClientResponse));
+                _responseBuffer.erase(_responseBuffer.begin(), _responseBuffer.begin() + sizeof(ClientResponse));
+                response.TranslateClientResponse();
+                lastResponse = response;
+            }
+            else if (byteCount == sizeof(OldClientResponse))
+            {
+                if (_responseBuffer.size() < sizeof(OldClientResponse))
+                {
+                    // Incomplete response; keep buffer intact and wait for more bytes
+                    break;
+                }
+
+                OldClientResponse oldResponse;
+                memcpy(&oldResponse, _responseBuffer.data(), sizeof(OldClientResponse));
+                _responseBuffer.erase(_responseBuffer.begin(), _responseBuffer.begin() + sizeof(OldClientResponse));
+                ClientResponse response;
+                response = oldResponse;
+                response.TranslateClientResponse();
+                lastResponse = response;
+            }
+            else
+            {
+                // Stream truly desynced or invalid byte count
                 logger->warn("Invalid byte count {} reading response from {} [{}]. Resetting socket.", byteCount, _hostName, _friendlyName);
                 CloseSocket();
                 return nullopt;
             }
-
-            // Read the full response
-            vector<uint8_t> buffer(cbToRead);
-            readBytes = recv(_socketFd, buffer.data(), cbToRead, 0);
-            if (readBytes < (ssize_t)cbToRead)
-            {
-                // Incomplete read, leave it for next time
-                return lastResponse;
-            }
-
-            ClientResponse response;
-            memcpy(&response, buffer.data(), cbToRead);
-            response.TranslateClientResponse();
-            lastResponse = response;
-            continue;  // Check for more data
         }
 
         return lastResponse;
@@ -604,9 +634,9 @@ private:
 
         int keepalive = 1;
         int keepcnt = 3;          // Number of keepalive probes before declaring dead
-        int keepidle = 1;         // Time in seconds before sending keepalive probes
-        int keepintvl = 1;        // Time in seconds between keepalive probes
-        int nodelay = 0;
+        int keepidle = 5;         // Time in seconds before sending keepalive probes
+        int keepintvl = 2;        // Time in seconds between keepalive probes
+        int nodelay = 1;
 
         #ifdef __APPLE__
             #ifndef TCP_KEEPIDLE
@@ -690,7 +720,6 @@ private:
         {
             lock_guard lock(_mutex);
             _isConnected = true;
-            _speedTracker.AddBytes(totalSent);
         }
     }
 
@@ -805,6 +834,7 @@ private:
             _socketFd = -1;
         }
         _isConnected = false;
+        _responseBuffer.clear();
     }
 };
 
