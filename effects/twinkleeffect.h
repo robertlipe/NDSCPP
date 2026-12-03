@@ -40,6 +40,7 @@ private:
     double _speedMultiplier;
     bool _colorful;
     optional<vector<CRGB>> _palette;
+    optional<string> _paletteName;
     CRGB _backgroundColor;
 
     mt19937 _rng;
@@ -57,12 +58,14 @@ public:
                            double speedMultiplier = 1.0,
                            bool colorful = false,
                            optional<vector<CRGB>> palette = nullopt,
-                           CRGB backgroundColor = CRGB::Black)
+                           CRGB backgroundColor = CRGB::Black,
+                           optional<string> paletteName = nullopt)
         : LEDEffectBase(name, "TwinkleEffect"),
           _starCount(starCount),
           _speedMultiplier(speedMultiplier),
           _colorful(colorful),
           _palette(std::move(palette)),
+          _paletteName(std::move(paletteName)),
           _backgroundColor(backgroundColor),
           _rng(random_device{}()), _phaseDist(0, M_PI), _speedDist(0.5, 2.0),
           _brightnessDist(64, 255), _colorChanceDist(0, 1), _colorComponentDist(0, 255),
@@ -163,7 +166,9 @@ inline void to_json(nlohmann::json& j, const TwinkleEffect & effect)
         {"speed", effect._speedMultiplier},
         {"colorful", effect._colorful}
     };
-    if (effect._palette && !effect._palette->empty()) {
+    if (effect._paletteName) {
+        j["palette"] = *effect._paletteName;
+    } else if (effect._palette && !effect._palette->empty()) {
         j["palette"] = *effect._palette;
     }
     if (effect._backgroundColor.r != 0 || effect._backgroundColor.g != 0 || effect._backgroundColor.b != 0) {
@@ -173,19 +178,12 @@ inline void to_json(nlohmann::json& j, const TwinkleEffect & effect)
 
 inline void from_json(const nlohmann::json& j, shared_ptr<TwinkleEffect>& effect)
 {
-    optional<vector<CRGB>> palette = nullopt;
+    optional<vector<CRGB>> palette;
+    optional<string> paletteName;
     if (j.contains("palette") && !j.at("palette").is_null()) {
-        const auto& pj = j.at("palette");
-        vector<CRGB> colors;
-        if (pj.is_array()) {
-            for (const auto& colorJson : pj)
-                colors.push_back(colorJson.get<CRGB>());
-        } else if (pj.is_object() && pj.contains("colors")) {
-            for (const auto& colorJson : pj.at("colors"))
-                colors.push_back(colorJson.get<CRGB>());
+        if (auto parsed = ParsePaletteJson(j.at("palette"), &paletteName)) {
+            palette = parsed->getColors();
         }
-        if (!colors.empty())
-            palette = std::move(colors);
     }
 
     CRGB backgroundColor = CRGB::Black;
@@ -199,6 +197,7 @@ inline void from_json(const nlohmann::json& j, shared_ptr<TwinkleEffect>& effect
         j.value("speed", 1.0),
         j.value("colorful", false),
         std::move(palette),
-        backgroundColor
+        backgroundColor,
+        std::move(paletteName)
     );
 }

@@ -837,3 +837,63 @@ TEST(SeasonalPaletteTest, TwinkleCustomPaletteAndBackground) {
     ASSERT_TRUE(out.contains("backgroundColor"));
 }
 
+TEST(SeasonalPaletteTest, NamedPaletteDictionaryLookupAndRoundTrip) {
+    globalPalettes.clear();
+    auto pal = ParsePaletteJson(json::array({"#009020", "#FF8C00", "#FF0018"}));
+    ASSERT_TRUE(pal.has_value());
+    globalPalettes.emplace("holiday-hearth", *pal);
+
+    json auroraJson = {
+        {"name", "Holiday Hearth"},
+        {"speed", 0.2},
+        {"brightness", 0.4},
+        {"palette", "holiday-hearth"}
+    };
+
+    shared_ptr<AuroraEffect> aurora;
+    from_json(auroraJson, aurora);
+    ASSERT_NE(aurora, nullptr);
+
+    MockCanvas canvas(40, 1);
+    aurora->Start(canvas);
+    aurora->Update(canvas, 33333us);
+
+    // Round-trip preserves the symbolic palette name rather than expanding inline
+    json auroraOut;
+    to_json(auroraOut, *aurora);
+    ASSERT_TRUE(auroraOut.contains("palette"));
+    EXPECT_EQ(auroraOut["palette"], "holiday-hearth");
+
+    // TwinkleEffect also resolves named palettes
+    json twinkleJson = {
+        {"name", "Holiday Twinkle"},
+        {"starCount", 10},
+        {"palette", "holiday-hearth"}
+    };
+    shared_ptr<TwinkleEffect> twinkle;
+    from_json(twinkleJson, twinkle);
+    ASSERT_NE(twinkle, nullptr);
+    twinkle->Start(canvas);
+    twinkle->Update(canvas, 33333us);
+
+    json twinkleOut;
+    to_json(twinkleOut, *twinkle);
+    EXPECT_EQ(twinkleOut["palette"], "holiday-hearth");
+
+    // Unknown palette name falls back cleanly without crashing
+    json unknownJson = {
+        {"name", "Fallback"},
+        {"palette", "does-not-exist"}
+    };
+    shared_ptr<AuroraEffect> fallback;
+    from_json(unknownJson, fallback);
+    ASSERT_NE(fallback, nullptr);
+    fallback->Start(canvas);
+    fallback->Update(canvas, 33333us);
+    json fallbackOut;
+    to_json(fallbackOut, *fallback);
+    EXPECT_FALSE(fallbackOut.contains("palette"));
+
+    globalPalettes.clear();
+}
+

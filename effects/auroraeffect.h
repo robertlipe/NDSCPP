@@ -25,17 +25,20 @@ private:
     double _speed;
     double _brightness;
     optional<Palette> _palette;
+    optional<string> _paletteName;
 
 public:
     explicit AuroraEffect(const string& name,
                           double speed = 0.2,
                           double brightness = 1.0,
-                          optional<Palette> palette = nullopt)
+                          optional<Palette> palette = nullopt,
+                          optional<string> paletteName = nullopt)
         : LEDEffectBase(name, "AuroraEffect"),
           _time(0.0),
           _speed(speed),
           _brightness(brightness),
-          _palette(std::move(palette))
+          _palette(std::move(palette)),
+          _paletteName(std::move(paletteName))
     {
     }
 
@@ -123,36 +126,26 @@ inline void to_json(nlohmann::json& j, const AuroraEffect & effect)
         {"speed", effect._speed},
         {"brightness", effect._brightness}
     };
-    if (effect._palette) {
+    if (effect._paletteName) {
+        j["palette"] = *effect._paletteName;
+    } else if (effect._palette) {
         j["palette"] = *effect._palette;
     }
 }
 
 inline void from_json(const nlohmann::json& j, shared_ptr<AuroraEffect>& effect)
 {
-    optional<Palette> palette = nullopt;
+    optional<Palette> palette;
+    optional<string> paletteName;
     if (j.contains("palette") && !j.at("palette").is_null()) {
-        const auto& pj = j.at("palette");
-        if (pj.is_array()) {
-            vector<CRGB> colors;
-            for (const auto& colorJson : pj)
-                colors.push_back(colorJson.get<CRGB>());
-            if (!colors.empty())
-                palette = Palette(colors, true);
-        } else if (pj.is_object() && pj.contains("colors")) {
-            vector<CRGB> colors;
-            for (const auto& colorJson : pj.at("colors"))
-                colors.push_back(colorJson.get<CRGB>());
-            bool blend = pj.value("blend", true);
-            if (!colors.empty())
-                palette = Palette(colors, blend);
-        }
+        palette = ParsePaletteJson(j.at("palette"), &paletteName);
     }
 
     effect = make_shared<AuroraEffect>(
         j.at("name").get<string>(),
         j.value("speed", 0.2),
         j.value("brightness", 1.0),
-        std::move(palette)
+        std::move(palette),
+        std::move(paletteName)
     );
 }

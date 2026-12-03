@@ -89,8 +89,9 @@ This document serves as an architectural changelog and reference for all customi
 ### Twinkle Effect (`7d89266`)
 - Implemented `TwinkleEffect` ("Quiet Twinkle")—a peaceful, sparse starfield optimized for low power-on memory overhead and low visual noise, acting as a nightlight mode.
 
-### Seasonal Palette Support (`effects/auroraeffect.h`, `effects/twinkleeffect.h`)
-- Added optional JSON `"palette"` support (either a compact color array like `["#00D828", "#FF9000", "#F00018"]` or a full `Palette` object) to `AuroraEffect` and `TwinkleEffect`, preserving legacy behavior when omitted.
+### Seasonal Palette Support (`palette.h`, `controller.h`, `effects/auroraeffect.h`, `effects/twinkleeffect.h`)
+- Added a top-level `"palettes"` dictionary in `config.led` (loaded into `globalPalettes` by `Controller`) so effects can reference palettes symbolically by name (e.g., `"palette": "holiday-hearth"`) as well as inline color arrays or full `Palette` objects.
+- Added optional `"palette"` support to `AuroraEffect` and `TwinkleEffect`, preserving legacy behavior when omitted and preserving symbolic names on `to_json` round-trips.
 - Added optional `"backgroundColor"` to `TwinkleEffect` with additive star blooming so stars melt smoothly into a dim ambient wash without flickering dark pixels.
 - Hardened `Palette` (`palette.h`) with empty-palette bounds guards and a virtual destructor.
 
