@@ -22,12 +22,12 @@ public:
     string Type() const override { return _type; }
 
     // Default implementation for Start does nothing
-    void Start(ICanvas& canvas) override
+    void Start(ICanvas& /*canvas*/) override
     {
     }
 
     // Default implementation for Update does nothing
-    void Update(ICanvas& canvas, microseconds deltaTime) override
+    void Update(ICanvas& /*canvas*/, microseconds /*deltaTime*/) override
     {
     }
 };

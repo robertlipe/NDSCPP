@@ -607,6 +607,9 @@ TEST_F(APITest, CanvasFeatureEffectWithSchedule)
 
 #include "../schedule.h"
 #include "../solarmath.h"
+#include "../basegraphics.h"
+#include "../effects/auroraeffect.h"
+#include "../effects/twinkleeffect.h"
 
 shared_ptr<spdlog::logger> logger = nullptr;
 
@@ -661,5 +664,236 @@ TEST_F(SolarTest, TestScheduleSunriseSunset) {
     time_tmpl.tm_hour = 19;
     raw_time = std::mktime(&time_tmpl);
     ASSERT_FALSE(s.IsActive(std::chrono::system_clock::from_time_t(raw_time)));
+}
+
+static std::chrono::system_clock::time_point MakeLocalTime(int year, int month, int day, int hour = 12, int min = 0, int sec = 0) {
+    std::tm t{};
+    t.tm_year = year - 1900;
+    t.tm_mon = month - 1;
+    t.tm_mday = day;
+    t.tm_hour = hour;
+    t.tm_min = min;
+    t.tm_sec = sec;
+    t.tm_isdst = -1;
+    return std::chrono::system_clock::from_time_t(std::mktime(&t));
+}
+
+TEST(ScheduleTest, RecurringAnnualSameYear) {
+    Schedule s;
+    s.SetStartDate("11-25");
+    s.SetStopDate("12-26");
+
+    EXPECT_FALSE(s.IsActive(MakeLocalTime(2026, 11, 24)));
+    EXPECT_TRUE(s.IsActive(MakeLocalTime(2026, 11, 25)));
+    EXPECT_TRUE(s.IsActive(MakeLocalTime(2026, 12, 2)));
+    EXPECT_TRUE(s.IsActive(MakeLocalTime(2026, 12, 26)));
+    EXPECT_FALSE(s.IsActive(MakeLocalTime(2026, 12, 27)));
+    EXPECT_FALSE(s.IsActive(MakeLocalTime(2027, 1, 1)));
+    // Repeats automatically the next year
+    EXPECT_TRUE(s.IsActive(MakeLocalTime(2027, 12, 15)));
+    EXPECT_TRUE(s.IsActive(MakeLocalTime(2030, 11, 25)));
+}
+
+TEST(ScheduleTest, RecurringAnnualYearWrap) {
+    Schedule s;
+    s.SetStartDate("12-27");
+    s.SetStopDate("01-03");
+    s.SetStartTime("20:00:00");
+    s.SetStopTime("01:30:00");
+
+    // Date boundaries
+    EXPECT_FALSE(s.IsActive(MakeLocalTime(2026, 12, 26, 21, 0, 0)));
+    EXPECT_TRUE(s.IsActive(MakeLocalTime(2026, 12, 27, 21, 0, 0)));
+    EXPECT_TRUE(s.IsActive(MakeLocalTime(2026, 12, 31, 23, 59, 59)));
+    EXPECT_TRUE(s.IsActive(MakeLocalTime(2027, 1, 1, 0, 0, 0)));
+    EXPECT_TRUE(s.IsActive(MakeLocalTime(2027, 1, 1, 1, 29, 59)));
+    EXPECT_FALSE(s.IsActive(MakeLocalTime(2027, 1, 1, 12, 0, 0)));
+    EXPECT_TRUE(s.IsActive(MakeLocalTime(2027, 1, 3, 22, 0, 0)));
+    EXPECT_FALSE(s.IsActive(MakeLocalTime(2027, 1, 4, 22, 0, 0)));
+    EXPECT_FALSE(s.IsActive(MakeLocalTime(2027, 7, 4, 22, 0, 0)));
+}
+
+TEST(ScheduleTest, RecurringSingleDayAndUnpadded) {
+    Schedule xmas;
+    xmas.SetStartDate("12-25");
+    xmas.SetStopDate("12-25");
+    EXPECT_FALSE(xmas.IsActive(MakeLocalTime(2026, 12, 24)));
+    EXPECT_TRUE(xmas.IsActive(MakeLocalTime(2026, 12, 25)));
+    EXPECT_FALSE(xmas.IsActive(MakeLocalTime(2026, 12, 26)));
+
+    Schedule unpadded;
+    unpadded.SetStartDate("1-3");
+    unpadded.SetStopDate("1-5");
+    EXPECT_FALSE(unpadded.IsActive(MakeLocalTime(2027, 1, 2)));
+    EXPECT_TRUE(unpadded.IsActive(MakeLocalTime(2027, 1, 3)));
+    EXPECT_TRUE(unpadded.IsActive(MakeLocalTime(2027, 1, 5)));
+    EXPECT_FALSE(unpadded.IsActive(MakeLocalTime(2027, 1, 6)));
+}
+
+TEST(ScheduleTest, AbsoluteDatesStillEnforceYear) {
+    Schedule s;
+    s.SetStartDate("2026-12-01");
+    s.SetStopDate("2026-12-31");
+
+    EXPECT_TRUE(s.IsActive(MakeLocalTime(2026, 12, 15)));
+    EXPECT_FALSE(s.IsActive(MakeLocalTime(2027, 12, 15)));
+}
+
+class MockCanvas : public ICanvas {
+    BaseGraphics _graphics;
+public:
+    MockCanvas(int w, int h) : _graphics(w, h) {}
+    uint32_t Id() const override { return 0; }
+    uint32_t SetId(uint32_t id) override { return id; }
+    string Name() const override { return "Mock"; }
+    uint32_t AddFeature(shared_ptr<ILEDFeature>) override { return 0; }
+    bool RemoveFeatureById(uint16_t) override { return false; }
+    vector<shared_ptr<ILEDFeature>> Features() override { return {}; }
+    const vector<shared_ptr<ILEDFeature>> Features() const override { return {}; }
+    ILEDGraphics& Graphics() override { return _graphics; }
+    const ILEDGraphics& Graphics() const override { return _graphics; }
+    IEffectsManager& Effects() override { throw runtime_error("unused"); }
+    const IEffectsManager& Effects() const override { throw runtime_error("unused"); }
+};
+
+TEST(SeasonalPaletteTest, AuroraCustomPaletteAndRoundTrip) {
+    json j = {
+        {"name", "Holiday Hearth"},
+        {"speed", 0.15},
+        {"brightness", 0.5},
+        {"palette", json::array({"#0C5220", "#D98E24", "#8C121B", "#C87D1E"})}
+    };
+
+    shared_ptr<AuroraEffect> effect;
+    from_json(j, effect);
+    ASSERT_NE(effect, nullptr);
+
+    MockCanvas canvas(50, 1);
+    effect->Start(canvas);
+    effect->Update(canvas, 33333us);
+
+    bool anyLit = false;
+    for (int x = 0; x < 50; ++x) {
+        CRGB p = canvas.Graphics().GetPixel(x, 0);
+        if (p.r > 0 || p.g > 0 || p.b > 0) anyLit = true;
+    }
+    EXPECT_TRUE(anyLit);
+
+    // Round-trip through JSON
+    json out;
+    to_json(out, *effect);
+    ASSERT_TRUE(out.contains("palette"));
+    ASSERT_EQ(out["palette"]["colors"].size(), 4u);
+
+    shared_ptr<AuroraEffect> effect2;
+    from_json(out, effect2);
+    ASSERT_NE(effect2, nullptr);
+    effect2->Start(canvas);
+    effect2->Update(canvas, 33333us);
+
+    // Empty palette falls back safely without crashing
+    json emptyPal = {
+        {"name", "Fallback Aurora"},
+        {"palette", json::array()}
+    };
+    shared_ptr<AuroraEffect> fallback;
+    from_json(emptyPal, fallback);
+    fallback->Start(canvas);
+    fallback->Update(canvas, 33333us);
+    json fallbackOut;
+    to_json(fallbackOut, *fallback);
+    EXPECT_FALSE(fallbackOut.contains("palette"));
+}
+
+TEST(SeasonalPaletteTest, TwinkleCustomPaletteAndBackground) {
+    json j = {
+        {"name", "Champagne Shimmer"},
+        {"starCount", 15},
+        {"speed", 0.4},
+        {"palette", json::array({"#E6BE68", "#FFF0CC"})},
+        {"backgroundColor", "#060B20"}
+    };
+
+    shared_ptr<TwinkleEffect> effect;
+    from_json(j, effect);
+    ASSERT_NE(effect, nullptr);
+
+    MockCanvas canvas(50, 1);
+    effect->Start(canvas);
+    effect->Update(canvas, 33333us);
+
+    // Every pixel must be at least the background color (no black flickering holes)
+    for (int x = 0; x < 50; ++x) {
+        CRGB p = canvas.Graphics().GetPixel(x, 0);
+        EXPECT_GE(p.r, 0x06);
+        EXPECT_GE(p.g, 0x0B);
+        EXPECT_GE(p.b, 0x20);
+    }
+
+    json out;
+    to_json(out, *effect);
+    ASSERT_TRUE(out.contains("palette"));
+    ASSERT_EQ(out["palette"].size(), 2u);
+    ASSERT_TRUE(out.contains("backgroundColor"));
+}
+
+TEST(SeasonalPaletteTest, NamedPaletteDictionaryLookupAndRoundTrip) {
+    globalPalettes.clear();
+    auto pal = ParsePaletteJson(json::array({"#009020", "#FF8C00", "#FF0018"}));
+    ASSERT_TRUE(pal.has_value());
+    globalPalettes.emplace("holiday-hearth", *pal);
+
+    json auroraJson = {
+        {"name", "Holiday Hearth"},
+        {"speed", 0.2},
+        {"brightness", 0.4},
+        {"palette", "holiday-hearth"}
+    };
+
+    shared_ptr<AuroraEffect> aurora;
+    from_json(auroraJson, aurora);
+    ASSERT_NE(aurora, nullptr);
+
+    MockCanvas canvas(40, 1);
+    aurora->Start(canvas);
+    aurora->Update(canvas, 33333us);
+
+    // Round-trip preserves the symbolic palette name rather than expanding inline
+    json auroraOut;
+    to_json(auroraOut, *aurora);
+    ASSERT_TRUE(auroraOut.contains("palette"));
+    EXPECT_EQ(auroraOut["palette"], "holiday-hearth");
+
+    // TwinkleEffect also resolves named palettes
+    json twinkleJson = {
+        {"name", "Holiday Twinkle"},
+        {"starCount", 10},
+        {"palette", "holiday-hearth"}
+    };
+    shared_ptr<TwinkleEffect> twinkle;
+    from_json(twinkleJson, twinkle);
+    ASSERT_NE(twinkle, nullptr);
+    twinkle->Start(canvas);
+    twinkle->Update(canvas, 33333us);
+
+    json twinkleOut;
+    to_json(twinkleOut, *twinkle);
+    EXPECT_EQ(twinkleOut["palette"], "holiday-hearth");
+
+    // Unknown palette name falls back cleanly without crashing
+    json unknownJson = {
+        {"name", "Fallback"},
+        {"palette", "does-not-exist"}
+    };
+    shared_ptr<AuroraEffect> fallback;
+    from_json(unknownJson, fallback);
+    ASSERT_NE(fallback, nullptr);
+    fallback->Start(canvas);
+    fallback->Update(canvas, 33333us);
+    json fallbackOut;
+    to_json(fallbackOut, *fallback);
+    EXPECT_FALSE(fallbackOut.contains("palette"));
+
+    globalPalettes.clear();
 }
 

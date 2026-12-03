@@ -526,6 +526,13 @@ inline void to_json(nlohmann::json &j, const IController &controller)
                 {"longitude", globalLocation->longitude}
             };
         }
+        if (!globalPalettes.empty()) {
+            nlohmann::json palsJson = nlohmann::json::object();
+            for (const auto &[name, pal] : globalPalettes) {
+                palsJson[name] = pal;
+            }
+            j["palettes"] = std::move(palsJson);
+        }
         for (const auto &canvas : controller.Canvases())
             j["canvases"].push_back(*canvas);
     }
@@ -551,6 +558,16 @@ inline void from_json(const nlohmann::json &j, unique_ptr<Controller> & ptrContr
             globalLocation = loc;
         } else {
             globalLocation = std::nullopt;
+        }
+
+        // Load top-level named palettes before parsing canvases/effects
+        globalPalettes.clear();
+        if (j.contains("palettes") && j["palettes"].is_object()) {
+            for (const auto& [name, palJson] : j["palettes"].items()) {
+                if (auto pal = ParsePaletteJson(palJson)) {
+                    globalPalettes.emplace(name, std::move(*pal));
+                }
+            }
         }
 
         // Create controller

@@ -6,6 +6,9 @@ using namespace std;
 #include <cstdint>
 #include <array>
 #include <algorithm>
+#include <map>
+#include <optional>
+#include <string>
 #include "json.hpp"
 #include "pixeltypes.h"
 
@@ -51,6 +54,7 @@ public:
     // Optional but good to have
     Palette(Palette&& other) noexcept = default;
     Palette& operator=(Palette&& other) noexcept = default;
+    virtual ~Palette() = default;
 
     size_t originalSize() const
     {
@@ -65,6 +69,8 @@ public:
     virtual CRGB getColor(double d) const 
     {
         auto N = _colorEntries.size();
+        if (N == 0)
+            return CRGB::Black;
 
         // Normalize d to [0, 1)
         d -= floor(d);
@@ -90,6 +96,8 @@ public:
     virtual CRGB getColorFast(float d) const 
     {
         auto N = _colorEntries.size();
+        if (N == 0)
+            return CRGB::Black;
         if (!_bBlend)
         {
             return _colorEntries[static_cast<size_t>(d * N) % N];
@@ -128,4 +136,41 @@ inline void from_json(const nlohmann::json& j, unique_ptr<Palette>& palette)
 
     // Create new Palette
     palette = make_unique<Palette>(colors, blend);
+}
+
+// Registry of named palettes loaded from top-level "palettes" in config.led
+inline map<string, Palette> globalPalettes;
+
+// Parses a palette from JSON in any of three forms:
+//   1. Named reference: "holiday-hearth" (looked up in globalPalettes)
+//   2. Compact color array: ["#00D830", "#FF8C00", "#FF0018"]
+//   3. Full Palette object: {"colors": [...], "blend": true}
+// Returns nullopt if empty, null, or an unknown palette name.
+inline optional<Palette> ParsePaletteJson(const nlohmann::json& pj, optional<string>* outName = nullptr)
+{
+    if (pj.is_string()) {
+        string name = pj.get<string>();
+        auto it = globalPalettes.find(name);
+        if (it != globalPalettes.end()) {
+            if (outName) *outName = name;
+            return it->second;
+        }
+        return nullopt;
+    }
+
+    if (pj.is_array()) {
+        vector<CRGB> colors;
+        for (const auto& colorJson : pj)
+            colors.push_back(colorJson.get<CRGB>());
+        if (!colors.empty())
+            return Palette(colors, true);
+    } else if (pj.is_object() && pj.contains("colors")) {
+        vector<CRGB> colors;
+        for (const auto& colorJson : pj.at("colors"))
+            colors.push_back(colorJson.get<CRGB>());
+        bool blend = pj.value("blend", true);
+        if (!colors.empty())
+            return Palette(colors, blend);
+    }
+    return nullopt;
 }
