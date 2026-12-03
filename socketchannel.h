@@ -678,6 +678,7 @@ private:
         }
 
         size_t totalSent = 0;
+        int epipeRetries = 0;
         while (totalSent < frame.size() && _running)
         {
             auto startTime = steady_clock::now();
@@ -700,8 +701,9 @@ private:
                     logger->debug("EPIPE error for {} [{}]", _hostName, _friendlyName);
 
                     CloseSocket();
-                    if (!ConnectSocket())
+                    if (++epipeRetries > 2 || !ConnectSocket())
                         return;
+                    totalSent = 0; // Restart at byte 0 (24-byte header) on the new socket
                     continue;
                 }
 
