@@ -1,6 +1,6 @@
 # Compiler settings
 CXX = clang++
-CXXFLAGS = -std=c++20 -Wall -Wextra -Werror -O2
+CXXFLAGS = -std=c++20 -Wall -Wextra -Werror -Wno-deprecated-declarations -O2
 INCLUDES = -I.
 LDFLAGS =
 

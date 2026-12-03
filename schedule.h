@@ -1,6 +1,8 @@
 #pragma once
 using namespace std;
 
+#include <algorithm>
+#include <cctype>
 #include <optional>
 #include <string>
 #include <cstdint>
@@ -67,7 +69,11 @@ public:
     {
         // Get current time in system local time
         time_t now_c = chrono::system_clock::to_time_t(testTime);
-        tm *localTime = localtime(&now_c);
+        tm localTimeBuf{};
+        tm *localTime = localtime_r(&now_c, &localTimeBuf);
+        if (!localTime) {
+            return false;
+        }
 
         // Check day-of-week: if daysOfWeek is set, today's bit must be on.
         // Note: localTime->tm_wday: Sunday == 0, Monday == 1, etc.
@@ -79,17 +85,45 @@ public:
             }
         }
 
-        // Format current date and time as strings in "YYYY-MM-DD" and "HH:MM:SS" formats.
+        // Format current date and time as strings in "YYYY-MM-DD", "MM-DD", and "HH:MM:SS" formats.
         string currentDate = fmt::format("{:%Y-%m-%d}", *localTime);
+        string currentMonthDay = fmt::format("{:%m-%d}", *localTime);
         string currentTime = fmt::format("{:%H:%M:%S}", *localTime);
 
         // Check start and stop dates if set.
-        if (startDate && currentDate < *startDate) {
-            return false;
-        }
+        // Supports both absolute "YYYY-MM-DD" dates and recurring annual "MM-DD" dates
+        // (including ranges that wrap across New Year's Day, e.g., "12-27" to "01-03").
+        optional<string> startMD = startDate ? ParseMonthDay(*startDate) : nullopt;
+        optional<string> stopMD  = stopDate  ? ParseMonthDay(*stopDate)  : nullopt;
 
-        if (stopDate && currentDate > *stopDate) {
-            return false;
+        if (startMD && stopMD) {
+            if (*startMD <= *stopMD) {
+                // Normal same-year recurring range (e.g., "11-25" to "12-26")
+                if (currentMonthDay < *startMD || currentMonthDay > *stopMD) {
+                    return false;
+                }
+            } else {
+                // Year-wrapping recurring range (e.g., "12-27" to "01-03")
+                if (currentMonthDay < *startMD && currentMonthDay > *stopMD) {
+                    return false;
+                }
+            }
+        } else {
+            if (startDate) {
+                if (startMD) {
+                    if (currentMonthDay < *startMD) return false;
+                } else if (currentDate < *startDate) {
+                    return false;
+                }
+            }
+
+            if (stopDate) {
+                if (stopMD) {
+                    if (currentMonthDay > *stopMD) return false;
+                } else if (currentDate > *stopDate) {
+                    return false;
+                }
+            }
         }
 
         // Check start and stop times if set.
@@ -122,6 +156,37 @@ public:
     }
 
 private:
+    // Attempts to parse a recurring annual month-day token ("MM-DD" or "M-D").
+    // Returns normalized "MM-DD" if it matches, or nullopt for full dates ("YYYY-MM-DD") or invalid strings.
+    static optional<string> ParseMonthDay(const string& dateStr)
+    {
+        auto firstDash = dateStr.find('-');
+        if (firstDash == string::npos)
+            return nullopt;
+
+        // A second dash indicates a full YYYY-MM-DD date rather than recurring MM-DD.
+        if (dateStr.find('-', firstDash + 1) != string::npos)
+            return nullopt;
+
+        string mStr = dateStr.substr(0, firstDash);
+        string dStr = dateStr.substr(firstDash + 1);
+        if (mStr.empty() || dStr.empty() || mStr.size() > 2 || dStr.size() > 2)
+            return nullopt;
+
+        auto isAllDigits = [](const string& s) {
+            return all_of(s.begin(), s.end(), [](unsigned char c) { return isdigit(c) != 0; });
+        };
+        if (!isAllDigits(mStr) || !isAllDigits(dStr))
+            return nullopt;
+
+        int month = stoi(mStr);
+        int day = stoi(dStr);
+        if (month < 1 || month > 12 || day < 1 || day > 31)
+            return nullopt;
+
+        return fmt::format("{:02d}-{:02d}", month, day);
+    }
+
     optional<string> ResolveTimeToken(const optional<string>& token, const tm* localTime) const {
         if (!token) return nullopt;
         string t = *token;
@@ -185,8 +250,8 @@ private:
     optional<uint8_t> daysOfWeek;  // Bitmask for days of week
     optional<string>  startTime;   // Format: "HH:MM:SS"
     optional<string>  stopTime;    // Format: "HH:MM:SS"
-    optional<string>  startDate;   // Format: "YYYY-MM-DD"
-    optional<string>  stopDate;    // Format: "YYYY-MM-DD"
+    optional<string>  startDate;   // Format: "YYYY-MM-DD" or recurring "MM-DD"
+    optional<string>  stopDate;    // Format: "YYYY-MM-DD" or recurring "MM-DD"
 };
 
 

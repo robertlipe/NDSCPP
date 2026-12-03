@@ -18,6 +18,13 @@ This document serves as an architectural changelog and reference for all customi
 - Implemented `SO_KEEPALIVE` along with `TCP_KEEPIDLE`, `TCP_KEEPINTVL`, and `TCP_KEEPCNT` in `telnetserver.cpp` on the ESP32.
 - Prevents TCP "ghost connections" (caused by Mac sleep cycles or network drops) from permanently locking up the single-threaded blocking `recv()` loop on the devices.
 
+### Stream Accumulator, Dynamic Buffering, & UI Metrics (`b3824d7`)
+- Added a persistent `_responseBuffer` accumulator in `SocketChannel::ReadSocketResponse()` so partial non-blocking TCP reads no longer discard bytes and desynchronize the response stream (eliminating periodic `Invalid byte count` socket resets).
+- Enabled `TCP_NODELAY` and relaxed TCP keepalive timings (`idle=5s`, `intvl=2s`, `cnt=3`) for Wi-Fi resilience.
+- Restored dynamic `LEDFeature::TimeOffset()` calculation (`(clientBufferCount * 0.80) / fps`) so the ESP32 maintains a healthy playout buffer (~42/50 frames) instead of starving at 0–1/50. **Note:** `clientBufferCount` must not exceed the firmware's compiled `MAX_BUFFERS`.
+- Removed duplicate `_speedTracker.AddBytes()` accounting in `SendFrame()` (fixing a 2× throughput reporting inflation).
+- Corrected inverted buffer health thresholds in both `monitor/content.cpp` (`ledmon`) and `ndsweb/src/app/components/monitor/monitor.component.ts` ($\ge 50\%$ green, $\ge 20\%$ warning, $< 20\%$ danger).
+
 ---
 
 ## 2. Scheduling & Solar Automation
@@ -39,6 +46,11 @@ This document serves as an architectural changelog and reference for all customi
 
 ### Hard Timeout API Overrides (`2178d1a`)
 - Added "hands-off" intelligence for manual API triggers. When an effect is set via REST API, the automated schedule is bypassed for a **4-hour cooldown window** before the server automatically returns to the scheduled playlist.
+
+### Recurring Annual Dates & New Year's Wrap-Around (`schedule.h`)
+- Extended `Schedule::IsActive()` so `startDate` and `stopDate` accept recurring annual `"MM-DD"` (or unpadded `"M-D"`) tokens alongside full `"YYYY-MM-DD"` dates.
+- Supports date spans that cross New Year's Day (e.g., `"12-27"` to `"01-03"`), enabling permanent holiday overrides placed above year-round defaults in `config.led`.
+- Replaced `localtime()` with thread-safe `localtime_r()`.
 
 ---
 
@@ -76,6 +88,11 @@ This document serves as an architectural changelog and reference for all customi
 
 ### Twinkle Effect (`7d89266`)
 - Implemented `TwinkleEffect` ("Quiet Twinkle")—a peaceful, sparse starfield optimized for low power-on memory overhead and low visual noise, acting as a nightlight mode.
+
+### Seasonal Palette Support (`effects/auroraeffect.h`, `effects/twinkleeffect.h`)
+- Added optional JSON `"palette"` support (either a compact color array like `["#00D828", "#FF9000", "#F00018"]` or a full `Palette` object) to `AuroraEffect` and `TwinkleEffect`, preserving legacy behavior when omitted.
+- Added optional `"backgroundColor"` to `TwinkleEffect` with additive star blooming so stars melt smoothly into a dim ambient wash without flickering dark pixels.
+- Hardened `Palette` (`palette.h`) with empty-palette bounds guards and a virtual destructor.
 
 ---
 

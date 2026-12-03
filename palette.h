@@ -51,6 +51,7 @@ public:
     // Optional but good to have
     Palette(Palette&& other) noexcept = default;
     Palette& operator=(Palette&& other) noexcept = default;
+    virtual ~Palette() = default;
 
     size_t originalSize() const
     {
@@ -65,6 +66,8 @@ public:
     virtual CRGB getColor(double d) const 
     {
         auto N = _colorEntries.size();
+        if (N == 0)
+            return CRGB::Black;
 
         // Normalize d to [0, 1)
         d -= floor(d);
@@ -90,6 +93,8 @@ public:
     virtual CRGB getColorFast(float d) const 
     {
         auto N = _colorEntries.size();
+        if (N == 0)
+            return CRGB::Black;
         if (!_bBlend)
         {
             return _colorEntries[static_cast<size_t>(d * N) % N];

@@ -74,17 +74,3 @@ inline string str_snprintf(const char *fmt, size_t len, ...)
 
     return str;
 }
-
-//
-// Helpful global functions
-//
-
-inline double millis()
-{
-   return static_cast<double>(duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count()) / 1000.0;
-}
-
-inline void delay(int ms)
-{
-    this_thread::sleep_for(milliseconds(ms));
-}
